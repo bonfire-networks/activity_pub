@@ -13,7 +13,7 @@ defmodule ActivityPub.Safety.LinkedDataSignaturesTest do
 
   setup do
     mock(fn env -> apply(ActivityPub.Test.HttpRequestMock, :request, [env]) end)
-    :ok
+    ActivityPub.Test.LinkedDataSignatureHelpers.verify_ld_signatures!()
   end
 
   describe "Canonicalizer" do

@@ -30,13 +30,15 @@ defmodule ActivityPub.Safety.LinkedDataSignatures do
 
   Returns `{:ok, creator_ap_id}` if the signature is valid,
   or `{:error, reason}` if verification fails.
+
+  With `config :activity_pub, :incoming_signatures, ld_signatures: :ignore` (the default) an LD signature is handled as absent: `{:error, :no_signature}`.
   """
   @spec verify(map()) :: {:ok, String.t()} | {:error, term()}
   def verify(json) when is_map(json) do
-    if contains_forbidden_keywords?(json) do
-      {:error, :forbidden_jsonld_keyword}
-    else
-      do_verify(json)
+    cond do
+      not enabled?() -> {:error, :no_signature}
+      contains_forbidden_keywords?(json) -> {:error, :forbidden_jsonld_keyword}
+      true -> do_verify(json)
     end
   end
 
@@ -93,8 +95,14 @@ defmodule ActivityPub.Safety.LinkedDataSignatures do
   Check whether an activity JSON contains an LD signature that we can verify.
   """
   @spec has_verifiable_signature?(map()) :: boolean()
-  def has_verifiable_signature?(%{"signature" => %{"type" => @signature_type}}), do: true
+  def has_verifiable_signature?(%{"signature" => %{"type" => @signature_type}}), do: enabled?()
   def has_verifiable_signature?(_), do: false
+
+  @doc """
+  Whether LD signatures are checked at all: `config :activity_pub, :incoming_signatures, ld_signatures: :verify`. With `:ignore` (the default) a document is handled as if it carried none.
+  """
+  def enabled?,
+    do: ActivityPub.Config.get([:incoming_signatures, :ld_signatures], :ignore) == :verify
 
   # Build the options hash: take signature metadata, strip type/id/signatureValue,
   # add @context, then canonicalize and SHA-256 hash.

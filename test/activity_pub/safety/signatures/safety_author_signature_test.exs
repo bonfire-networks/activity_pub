@@ -13,6 +13,7 @@ defmodule ActivityPub.Safety.AuthorSignatureTest do
   @context ["https://www.w3.org/ns/activitystreams", "https://w3id.org/security/v1"]
 
   setup do
+    verify_ld_signatures!()
     n = System.unique_integer([:positive])
 
     %{

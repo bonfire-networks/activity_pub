@@ -30,6 +30,23 @@ defmodule ActivityPub.Test.LinkedDataSignatureHelpers do
     %{ap_id: ap_id, private_key: private_key}
   end
 
+  @doc "Checks LD signatures (`incoming_signatures: [ld_signatures: :verify]`) until the calling test exits. Call it from a setup in a test module that isn't async, as it changes the app's config."
+  def verify_ld_signatures! do
+    previous = Application.get_env(:activity_pub, :incoming_signatures)
+
+    Application.put_env(
+      :activity_pub,
+      :incoming_signatures,
+      Keyword.put(previous || [], :ld_signatures, :verify)
+    )
+
+    ExUnit.Callbacks.on_exit(fn ->
+      Application.put_env(:activity_pub, :incoming_signatures, previous)
+    end)
+
+    :ok
+  end
+
   @doc "`document` with an LD signature by `signer` (from `rsa_signer!/1`), as Mastodon signs: the hash of the signature options, then of the document, signed with RSA-SHA256."
   def ld_sign(document, %{ap_id: ap_id, private_key: private_key}) do
     options = %{

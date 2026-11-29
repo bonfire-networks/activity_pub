@@ -143,6 +143,7 @@ defmodule ActivityPub.Federator.AuthenticatedMarkTest do
 
   describe "a document with a Linked Data signature" do
     setup do
+      verify_ld_signatures!()
       n = System.unique_integer([:positive])
 
       %{

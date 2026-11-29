@@ -6,3 +6,8 @@ import Config
 if System.get_env("ACCEPT_UNSIGNED_ACTIVITIES") == "1" do
   config :activity_pub, :incoming_signatures, unsigned: :accept
 end
+
+# Linked Data signatures (`RsaSignature2017`) in incoming documents are checked with VERIFY_LD_SIGNATURES=1, else handled as absent (see `ActivityPub.Safety.LinkedDataSignatures.enabled?/0`)
+if System.get_env("VERIFY_LD_SIGNATURES") == "1" do
+  config :activity_pub, :incoming_signatures, ld_signatures: :verify
+end

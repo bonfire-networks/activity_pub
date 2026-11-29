@@ -16,6 +16,7 @@ defmodule ActivityPub.Federator.Transformer.EmbeddedObjectOwnershipTest do
 
   setup do
     test_pid = self()
+    ActivityPub.Test.LinkedDataSignatureHelpers.verify_ld_signatures!()
 
     Repatch.patch(Adapter.adapter(), :handle_activity, [mode: :shared], fn activity ->
       send(test_pid, {:handed_over, activity})

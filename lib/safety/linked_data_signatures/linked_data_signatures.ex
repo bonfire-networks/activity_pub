@@ -50,7 +50,8 @@ defmodule ActivityPub.Safety.LinkedDataSignatures do
 
     with true <- is_binary(creator_uri) and is_binary(signature_value),
          {:ok, options_hash} <- build_options_hash(signature),
-         {:ok, document_hash} <- build_document_hash(json),
+         {:ok, %{hash: document_hash} = document} <- build_document(json),
+         :ok <- check_signed_root(json, document),
          to_be_verified = options_hash <> document_hash,
          {:ok, creator_ap_id} <- resolve_creator(creator_uri),
          {:ok, public_key_pem} <- fetch_public_key(creator_ap_id),
@@ -117,10 +118,40 @@ defmodule ActivityPub.Safety.LinkedDataSignatures do
 
   # Build the document hash: remove the signature field, then canonicalize
   # and SHA-256 hash.
-  defp build_document_hash(json) do
+  defp build_document(json) do
     json
     |> Map.delete("signature")
-    |> Canonicalizer.hash()
+    |> Canonicalizer.document()
+  end
+
+  # What is acted on is the JSON's top-level node, so the signature only stands for it when it is the root of the signed graph: every node in the graph is reached from it, and it is the `id` the JSON names. A node merely linked to it (e.g. another activity naming it as its object, via an alias of `@reverse` or `@included`) would be signed without the top-level node standing for it.
+  defp check_signed_root(json, %{dataset: dataset, root: root}) do
+    if is_binary(root) and root == (json["id"] || json["@id"]) and
+         all_reached_from?(dataset, RDF.iri(root)),
+       do: :ok,
+       else: {:error, :not_signed_root}
+  end
+
+  defp all_reached_from?(dataset, root) do
+    triples = RDF.Dataset.statements(dataset)
+    subjects = triples |> Enum.map(&elem(&1, 0)) |> MapSet.new()
+
+    links =
+      Enum.group_by(triples, &elem(&1, 0), &elem(&1, 2))
+
+    reached = reach([root], links, MapSet.new())
+
+    MapSet.subset?(subjects, reached)
+  end
+
+  defp reach([], _links, reached), do: reached
+
+  defp reach([node | rest], links, reached) do
+    if MapSet.member?(reached, node) do
+      reach(rest, links, reached)
+    else
+      reach(Map.get(links, node, []) ++ rest, links, MapSet.put(reached, node))
+    end
   end
 
   # Resolve a key URI like "https://example.com/users/alice#main-key" to an actor AP ID.

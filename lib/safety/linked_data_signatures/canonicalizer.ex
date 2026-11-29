@@ -15,17 +15,7 @@ defmodule ActivityPub.Safety.LinkedDataSignatures.Canonicalizer do
   """
   @spec hash(map()) :: {:ok, String.t()} | {:error, term()}
   def hash(json_map) do
-    case canonicalize(json_map) do
-      {:ok, nquads} ->
-        digest =
-          :crypto.hash(:sha256, nquads)
-          |> Base.encode16(case: :lower)
-
-        {:ok, digest}
-
-      {:error, _} = error ->
-        error
-    end
+    with {:ok, %{hash: digest}} <- document(json_map), do: {:ok, digest}
   end
 
   @doc """
@@ -33,18 +23,35 @@ defmodule ActivityPub.Safety.LinkedDataSignatures.Canonicalizer do
   """
   @spec canonicalize(map()) :: {:ok, String.t()} | {:error, term()}
   def canonicalize(json_map) do
-    options = JSON.LD.Options.new(document_loader: DocumentLoader)
+    with {:ok, %{dataset: dataset}} <- to_rdf(json_map), do: {:ok, nquads(dataset)}
+  end
 
-    dataset =
-      json_map
-      |> JSON.LD.expand(options)
-      |> JSON.LD.Decoder.to_rdf(options)
+  @doc """
+  What a signature over `json_map` is checked against: the SHA-256 hex `hash` of its canonical N-Quads, its RDF `dataset`, and the `root`, the id its top-level node expands to (`nil` for a blank node).
+  """
+  @spec document(map()) :: {:ok, map()} | {:error, term()}
+  def document(json_map) do
+    with {:ok, %{dataset: dataset} = document} <- to_rdf(json_map) do
+      {:ok,
+       Map.put(document, :hash, :crypto.hash(:sha256, nquads(dataset)) |> Base.encode16(case: :lower))}
+    end
+  end
 
-    {canonical_dataset, _state} = RDF.Canonicalization.canonicalize(dataset)
-    nquads = RDF.NQuads.Encoder.encode!(canonical_dataset)
+  defp to_rdf(json_map) do
+    # in safe mode anything the expansion or the RDF conversion would drop (a property with no term definition, an id that is not a valid IRI, …) raises: a signature is over the RDF graph, so a document that loses part of itself on the way can say something else than what was signed
+    options = JSON.LD.Options.new(document_loader: DocumentLoader, safe: true)
 
-    {:ok, nquads}
+    expanded = JSON.LD.expand(json_map, options)
+    root = with [%{"@id" => id} | _] <- expanded, do: id, else: (_ -> nil)
+
+    {:ok, %{dataset: JSON.LD.Decoder.to_rdf(expanded, options), root: root}}
   rescue
     e -> {:error, e}
+  end
+
+  defp nquads(dataset) do
+    {canonical_dataset, _state} = RDF.Canonicalization.canonicalize(dataset)
+    # canonical N-Quads are in code point order (RDFC-1.0), as the signer hashed them
+    RDF.NQuads.Encoder.encode!(canonical_dataset, sort: true)
   end
 end

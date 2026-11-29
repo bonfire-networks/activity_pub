@@ -261,6 +261,8 @@ defmodule ActivityPub.Federator.Transformer.AnnounceHandlingTest do
     end
 
     test "`verify` is not fooled by an unverifiable signature" do
+      ActivityPub.Test.LinkedDataSignatureHelpers.verify_ld_signatures!()
+
       mock(fn %{method: :get} -> %Tesla.Env{status: 404, body: ""} end)
 
       with_trust_mode(:verify, fn ->
@@ -283,6 +285,8 @@ defmodule ActivityPub.Federator.Transformer.AnnounceHandlingTest do
     end
 
     test "a broken signature is refused even in `trust` mode" do
+      ActivityPub.Test.LinkedDataSignatureHelpers.verify_ld_signatures!()
+
       mock(fn %{method: :get} -> %Tesla.Env{status: 404, body: ""} end)
 
       with_trust_mode(:trust, fn ->
@@ -303,6 +307,8 @@ defmodule ActivityPub.Federator.Transformer.AnnounceHandlingTest do
     end
 
     test "a broken signature falls back to the origin rather than losing the post" do
+      ActivityPub.Test.LinkedDataSignatureHelpers.verify_ld_signatures!()
+
       %{data: data, object_id: object_id, inner_object: inner} = relayed_announce()
       authentic = Map.put(inner, "content", "what the author actually wrote")
 

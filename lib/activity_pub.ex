@@ -344,6 +344,7 @@ defmodule ActivityPub do
         opts \\ []
       ) do
     with nil <- Object.get_existing_like(ap_id, object_id),
+         :ok <- not_undone(opts, ap_id),
          # the id of what it is about, not an object the liker embedded
          like_data <-
            incoming_activity(opts, %{"object" => object_id}) ||
@@ -427,13 +428,14 @@ defmodule ActivityPub do
   #         {:ok, activity :: Object.t(), object :: Object.t()} | {:error, any()}
   def announce(
         %{
-          actor: %{data: %{"id" => _}} = actor,
+          actor: %{data: %{"id" => ap_id}} = actor,
           object: %Object{data: %{"id" => _}} = object
         } = params,
         opts \\ []
       ) do
     # `skip_public_check` is for a caller that judged publicness itself: a group relaying a like (an upvote), which is addressed to the author and the group rather than Public, about a post that is public
     with true <- opts[:skip_public_check] == true or Utils.public?(object.data),
+         :ok <- not_undone(opts, ap_id),
          # the id of what is boosted, not an object the booster embedded
          announce_data <-
            incoming_activity(opts, %{"object" => object.data["id"]}) ||
@@ -1021,6 +1023,16 @@ defmodule ActivityPub do
   end
 
   # the stored copy of an incoming activity of this type received before, if it was
+  # An activity its actor undid stays undone: the same one received again, a replay or a copy relayed late, is not stored again, as the Undo deleted the first copy and so it would count as new. Only for a received activity: one of ours gets a new id each time.
+  defp not_undone(opts, actor_id) do
+    with %{"id" => id} when is_binary(id) <- opts[:incoming_activity],
+         true <- Object.undone?(id, actor_id) do
+      {:error, :already_exists}
+    else
+      _ -> :ok
+    end
+  end
+
   defp received_already(opts, type) do
     with %{"id" => id} when is_binary(id) <- opts[:incoming_activity],
          {:ok, %Object{data: %{"type" => ^type}} = existing} <- Object.get_cached(ap_id: id) do

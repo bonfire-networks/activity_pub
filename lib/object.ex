@@ -1707,6 +1707,18 @@ defmodule ActivityPub.Object do
     one(query)
   end
 
+  #### Undo-related helpers
+
+  @doc "Whether `actor` undid the activity with id `activity_id`: an `Undo` of it by them is stored. One indexed lookup, on the id of what the `Undo` is about."
+  def undone?(activity_id, actor) when is_binary(activity_id) and is_binary(actor) do
+    Queries.by_type("Undo")
+    |> Queries.by_object_id(activity_id)
+    |> Queries.by_actor(actor)
+    |> repo().exists?()
+  end
+
+  def undone?(_activity_id, _actor), do: false
+
   #### Block-related helpers
   def fetch_latest_block(%{data: %{"id" => blocker_id}}, %{
         data: %{"id" => blocked_id}

@@ -99,6 +99,8 @@ defmodule ActivityPub.Federator.Adapter do
   Commit new fields to the host application database for the given `Actor`.
 
   `%{keys: pem, keep_stored_keys: true}` is a new key for an actor that had none: save it only if the actor still has no key, in one statement, and return the actor with the key then stored, so that requests making a key at once all keep the first one saved. An adapter that doesn't do so saves it as any other update.
+
+  `%{keys: pem, expect_stored_keys: old_pem}` is more keys for an actor that has some (an ML-DSA key added after its RSA key): save it only if the keys stored are still `old_pem`, in one statement, and return the actor with the keys then stored, so that requests adding a key at once don't replace each other's. An adapter that doesn't do so saves it as any other update.
   """
   @callback update_local_actor(Actor.t(), Map.t()) ::
               {:ok, Actor.t()} | {:error, any()}

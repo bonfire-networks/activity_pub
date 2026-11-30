@@ -199,6 +199,109 @@ defmodule ActivityPub.Safety.Signatures.SignatureFormatTest do
     end
   end
 
+  # Which algorithms a host verifies, so that we sign to it with Ed25519 or ML-DSA only when it can check them, and RSA otherwise. Learned from what it says (Accept-Signature), what it signs with (see the inbox tests), and what keys its actors publish.
+  describe "the algorithms a host verifies" do
+    defp unique_host(name), do: "#{name}-#{System.unique_integer([:positive])}.example.com"
+
+    test "an unknown host has none" do
+      assert SignaturesAdapter.get_signature_algs(unique_host("algs-none")) == []
+    end
+
+    test "from the alg parameters of an Accept-Signature response, each member's" do
+      host = unique_host("accept-alg")
+
+      SignaturesAdapter.maybe_cache_accept_signature(host, [
+        {"Accept-Signature",
+         ~s[sig1=("@method" "@target-uri" "content-digest");alg="ml-dsa-44", sig2=("@method" "@target-uri");alg="ed25519"]}
+      ])
+
+      assert SignaturesAdapter.get_signature_format(host) == :rfc9421
+      assert Enum.sort(SignaturesAdapter.get_signature_algs(host)) == ["ed25519", "ml-dsa-44"]
+    end
+
+    test "an Accept-Signature with no alg says nothing about algorithms" do
+      host = unique_host("accept-no-alg")
+
+      SignaturesAdapter.maybe_cache_accept_signature(host, [{"Accept-Signature", "sig1=()"}])
+
+      assert SignaturesAdapter.get_signature_format(host) == :rfc9421
+      assert SignaturesAdapter.get_signature_algs(host) == []
+    end
+
+    test "an alg we don't sign with is not kept" do
+      host = unique_host("accept-other-alg")
+
+      SignaturesAdapter.maybe_cache_accept_signature(host, [
+        {"Accept-Signature", ~s[sig1=("@method");alg="hmac-sha256"]}
+      ])
+
+      assert SignaturesAdapter.get_signature_algs(host) == []
+    end
+
+    test "learning more adds to what is known" do
+      host = unique_host("accept-adds")
+
+      SignaturesAdapter.maybe_cache_accept_signature(host, [
+        {"Accept-Signature", ~s[sig1=("@method");alg="ed25519"]}
+      ])
+
+      SignaturesAdapter.maybe_cache_accept_signature(host, [
+        {"Accept-Signature", ~s[sig1=("@method");alg="ml-dsa-65"]}
+      ])
+
+      assert Enum.sort(SignaturesAdapter.get_signature_algs(host)) == ["ed25519", "ml-dsa-65"]
+    end
+
+    test "from the Multikeys an actor of the host publishes, when we fetch it" do
+      host = unique_host("multikey-actor")
+      actor_id = "https://#{host}/users/alice"
+      {ed_public, _} = :crypto.generate_key(:eddsa, :ed25519)
+      mldsa65 = :binary.copy(<<6>>, 1952)
+
+      multikey = fn fragment, code, raw, encoding ->
+        %{
+          "id" => actor_id <> fragment,
+          "type" => "Multikey",
+          "controller" => actor_id,
+          "publicKeyMultibase" =>
+            ActivityPub.Safety.Multibase.encode(
+              ActivityPub.Safety.Multibase.encode_varint(code) <> raw,
+              encoding
+            )
+        }
+      end
+
+      actor = %{
+        "@context" => "https://www.w3.org/ns/activitystreams",
+        "id" => actor_id,
+        "type" => "Person",
+        "preferredUsername" => "alice",
+        "inbox" => actor_id <> "/inbox",
+        "outbox" => actor_id <> "/outbox",
+        "assertionMethod" => [
+          multikey.("#ed25519-key", 0xED, ed_public, :base58btc),
+          multikey.("#ml-dsa-65-key", 0x1211, mldsa65, :base64url),
+          # a key the actor says someone else controls, which says nothing about what this host verifies
+          multikey.("#other", 0x1212, :binary.copy(<<8>>, 2592), :base58btc)
+          |> Map.put("controller", "https://elsewhere.example/x")
+        ]
+      }
+
+      mock(fn
+        %{method: :get, url: ^actor_id} ->
+          json(actor, headers: [{"content-type", "application/activity+json"}])
+
+        env ->
+          apply(ActivityPub.Test.HttpRequestMock, :request, [env])
+      end)
+
+      assert SignaturesAdapter.get_signature_algs(host) == []
+      {:ok, _} = ActivityPub.Actor.get_cached_or_fetch(ap_id: actor_id)
+
+      assert Enum.sort(SignaturesAdapter.get_signature_algs(host)) == ["ed25519", "ml-dsa-65"]
+    end
+  end
+
   describe "full determination chain" do
     test "cache miss → FEP-844e miss → stored service actor hit" do
       host = "chain-#{System.unique_integer([:positive])}.example.com"

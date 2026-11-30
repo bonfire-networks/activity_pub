@@ -124,6 +124,26 @@ defmodule ActivityPub.Safety.MultibaseTest do
       assert key == Base.decode16!(mldsa["publicKeyHex"], case: :lower)
     end
 
+    test "reads ML-DSA-65 and ML-DSA-87 keys, base58btc (as Pixelfed publishes them) or base64url" do
+      assert Multibase.encode_varint(0x1211) == <<0x91, 0x24>>
+      assert Multibase.encode_varint(0x1212) == <<0x92, 0x24>>
+
+      key65 = :binary.copy(<<6>>, 1952)
+      key87 = :binary.copy(<<8>>, 2592)
+
+      for encoding <- [:base58btc, :base64url] do
+        assert Multibase.decode_multikey(Multibase.encode(<<0x91, 0x24>> <> key65, encoding)) ==
+                 {:ok, {:mldsa65, key65}}
+
+        assert Multibase.decode_multikey(Multibase.encode(<<0x92, 0x24>> <> key87, encoding)) ==
+                 {:ok, {:mldsa87, key87}}
+      end
+
+      # each level has its own length: a 65 key under the 87 code is refused, not read as some other level
+      assert Multibase.decode_multikey(Multibase.encode(<<0x92, 0x24>> <> key65, :base58btc)) ==
+               {:error, :bad_key_length}
+    end
+
     test "refuses a key type it does not know" do
       # 0xE7 0x01 is secp256k1-pub, a real multicodec entry we do not use
       unknown = Multibase.encode(<<0xE7, 0x01>> <> :binary.copy(<<7>>, 33), :base58btc)

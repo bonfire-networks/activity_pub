@@ -18,8 +18,9 @@ defmodule ActivityPub.UtilsAsciiHostTest do
     case Task.yield(task, 1_000) || Task.shutdown(task, :brutal_kill) do
       {:ok, {_micros, result}} ->
         assert is_binary(result)
-        # a wall-clock bound under 1 s flakes on a loaded CI runner (278 ms seen), and the 1 s yield above already fails the known slow decode
-        # assert micros < 200_000
+
+      # a wall-clock bound under 1 s flakes on a loaded CI runner (278 ms seen), and the 1 s yield above already fails the known slow decode
+      # assert micros < 200_000
 
       other ->
         flunk("ascii_host/1 did not return within 1 s: #{inspect(other)}")

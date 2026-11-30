@@ -12,7 +12,7 @@ defmodule ActivityPub.Safety.Multibase do
 
   A value is read by its header, not by what the caller expects, so a document is read with whatever its signer used. Every other multibase header is refused by name rather than guessed at.
 
-  A Multikey (`publicKeyMultibase`) is the multibase text of a multicodec varint followed by the raw public key. `decode_multikey/1` reads the two key types we verify with.
+  A Multikey (`publicKeyMultibase`) is the multibase text of a multicodec varint followed by the raw public key. `decode_multikey/1` reads the key types we verify with: Ed25519 and ML-DSA-44, 65 and 87.
   """
 
   import Bitwise
@@ -23,14 +23,18 @@ defmodule ActivityPub.Safety.Multibase do
 
   # multicodec code => {key type, public key size in bytes}
   #   0xED   ed25519-pub    https://github.com/multiformats/multicodec/blob/master/table.csv
-  #   0x1210 mldsa-44-pub   (draft entry in the same table)
+  #   0x1210 mldsa-44-pub   (draft entries in the same table, as are the two below)
+  #   0x1211 mldsa-65-pub
+  #   0x1212 mldsa-87-pub
   @key_types %{
     0xED => {:ed25519, 32},
-    0x1210 => {:mldsa44, 1312}
+    0x1210 => {:mldsa44, 1312},
+    0x1211 => {:mldsa65, 1952},
+    0x1212 => {:mldsa87, 2592}
   }
 
   @type encoding :: :base58btc | :base64url
-  @type key_type :: :ed25519 | :mldsa44
+  @type key_type :: :ed25519 | :mldsa44 | :mldsa65 | :mldsa87
 
   @doc """
   Decodes a multibase string into bytes, by its header.

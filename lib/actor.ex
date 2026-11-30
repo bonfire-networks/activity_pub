@@ -689,6 +689,7 @@ defmodule ActivityPub.Actor do
        when is_in(type, :supported_actor_types) do
     debug("create from AP JSON data")
     maybe_extract_generator_from_data(data)
+    ActivityPub.Safety.HTTP.Signatures.maybe_note_multikey_algs(data)
 
     case create_or_update_ap_object_for_actor(
            data,

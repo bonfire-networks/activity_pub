@@ -211,4 +211,152 @@ defmodule ActivityPub.Federator.AdaptiveSigningTest do
       assert SignaturesAdapter.get_signature_format(host) == :rfc9421
     end
   end
+
+  # Which key signs an RFC 9421 delivery: Ed25519 or ML-DSA only to a host known to verify it, RSA to everyone else. ML-DSA at the instance's level if the host takes it, else at the lowest higher level it takes (making that key), never a lower one.
+  describe "the key an RFC 9421 delivery is signed with" do
+    setup do
+      %{username: username} = local_actor()
+      {:ok, ap_actor} = ActivityPub.Actor.get_cached(username: username)
+      {:ok, ap_actor} = ActivityPub.Safety.Keys.ensure_keys_present(ap_actor)
+      %{actor: ap_actor}
+    end
+
+    # delivers to a host known to verify `algs`, and returns the keyid and alg it was signed with, after checking the signature verifies with the key we publish under that keyid
+    defp delivered_with(actor, algs) do
+      host = "algs-#{System.unique_integer([:positive])}.example.com"
+      inbox = "https://#{host}/inbox"
+      SignaturesAdapter.maybe_put_signature_format(host, :rfc9421)
+      if algs != [], do: SignaturesAdapter.maybe_put_signature_algs(host, algs)
+
+      test_pid = self()
+
+      with_mock ActivityPub.Federator.HTTP,
+        post: fn ^inbox, _body, headers ->
+          send(test_pid, {:sent, Map.new(headers, fn {k, v} -> {String.downcase(k), v} end)})
+          {:ok, %{status: 202, headers: []}}
+        end do
+        assert {:ok, _} =
+                 APPublisher.publish_one(%{
+                   json: ~s[{"type":"Create"}],
+                   actor: actor,
+                   inbox: inbox,
+                   id: "https://localhost/activities/algs"
+                 })
+      end
+
+      assert_received {:sent, headers}
+      signature = HTTPSignatures.RFC9421.parse(headers["signature-input"], headers["signature"])
+
+      {:ok, actor} = ActivityPub.Actor.get_cached(username: actor.username)
+      public_key = published_key(actor, signature["keyId"])
+
+      assert HTTPSignatures.RFC9421.verify(
+               %{
+                 "@method" => "POST",
+                 "@scheme" => "https",
+                 "@authority" => host,
+                 "@path" => "/inbox",
+                 "content-digest" => headers["content-digest"]
+               },
+               signature,
+               public_key
+             ),
+             "the delivery's signature doesn't verify with the key published under its keyid"
+
+      {signature["keyId"] |> String.split("#") |> List.last(), signature["algorithm"]}
+    end
+
+    # the key a receiver gets for a keyid of ours: `publicKey` for #main-key, else the Multikey in `assertionMethod`
+    defp published_key(actor, key_id) do
+      data = ActivityPub.Safety.Keys.add_public_key(actor, false).data
+
+      if String.ends_with?(key_id, "#main-key") do
+        {:ok, key} = ActivityPub.Safety.Keys.public_key_decode(data["publicKey"]["publicKeyPem"])
+        key
+      else
+        entry = Enum.find(data["assertionMethod"], &(&1["id"] == key_id))
+        assert entry, "#{key_id} is not published"
+
+        case ActivityPub.Safety.Multibase.decode_multikey(entry["publicKeyMultibase"]) do
+          {:ok, {:ed25519, raw}} -> {:ed_pub, :ed25519, raw}
+          {:ok, {type, raw}} -> {:"ML-DSAPublicKey", type, raw}
+        end
+      end
+    end
+
+    defp stored_keys(actor) do
+      {:ok, %{keys: keys}} = ActivityPub.Federator.Adapter.get_actor_by_username(actor.username)
+      keys
+    end
+
+    test "control: a host that verifies RFC 9421 but whose algorithms we don't know gets RSA, as before",
+         %{actor: actor} do
+      assert delivered_with(actor, []) == {"main-key", nil}
+    end
+
+    test "a host that verifies ML-DSA-44 gets ML-DSA-44", %{actor: actor} do
+      assert delivered_with(actor, ["ml-dsa-44"]) == {"ml-dsa-44-key", "ml-dsa-44"}
+    end
+
+    test "a host that verifies only Ed25519 gets Ed25519", %{actor: actor} do
+      assert delivered_with(actor, ["ed25519"]) == {"ed25519-key", "ed25519"}
+    end
+
+    test "a host that verifies both gets ML-DSA", %{actor: actor} do
+      assert delivered_with(actor, ["ed25519", "ml-dsa-44"]) == {"ml-dsa-44-key", "ml-dsa-44"}
+    end
+
+    test "a host that verifies only a higher level gets that level, with a key made for it, and the next delivery makes none",
+         %{actor: actor} do
+      assert delivered_with(actor, ["ml-dsa-65"]) == {"ml-dsa-65-key", "ml-dsa-65"}
+
+      stored = stored_keys(actor)
+      assert Map.has_key?(ActivityPub.Safety.Keys.mldsa_keys_from_pem(stored), "ml-dsa-65")
+
+      assert delivered_with(actor, ["ml-dsa-65"]) == {"ml-dsa-65-key", "ml-dsa-65"}
+      assert stored_keys(actor) == stored
+    end
+
+    test "of the higher levels a host verifies, the lowest", %{actor: actor} do
+      assert delivered_with(actor, ["ml-dsa-87", "ml-dsa-65"]) == {"ml-dsa-65-key", "ml-dsa-65"}
+    end
+
+    test "a host that verifies only a lower level than ours gets Ed25519 if it can, else RSA", %{
+      actor: actor
+    } do
+      clear_config([:pq_signature_level], "ml-dsa-65")
+
+      assert delivered_with(actor, ["ml-dsa-44"]) == {"main-key", nil}
+      assert delivered_with(actor, ["ml-dsa-44", "ed25519"]) == {"ed25519-key", "ed25519"}
+
+      refute Map.has_key?(
+               ActivityPub.Safety.Keys.mldsa_keys_from_pem(stored_keys(actor)),
+               "ml-dsa-44"
+             )
+    end
+
+    test "a key already made at the level a host verifies is used, with no write", %{actor: actor} do
+      {:ok, _} = ActivityPub.Safety.Keys.mldsa_keypair(actor, "ml-dsa-87")
+      {:ok, actor} = ActivityPub.Actor.get_cached(username: actor.username)
+      stored = stored_keys(actor)
+
+      assert delivered_with(actor, ["ml-dsa-87"]) == {"ml-dsa-87-key", "ml-dsa-87"}
+      assert stored_keys(actor) == stored
+    end
+
+    test "a signed fetch makes the same choice", %{actor: actor} do
+      host = "fetch-algs-#{System.unique_integer([:positive])}.example.com"
+      SignaturesAdapter.maybe_put_signature_format(host, :rfc9421)
+      SignaturesAdapter.maybe_put_signature_algs(host, ["ml-dsa-44"])
+
+      headers =
+        ActivityPub.Safety.Keys.maybe_add_fetch_signature_headers([], "https://#{host}/objects/1",
+          current_actor: {:ok, actor}
+        )
+        |> Map.new()
+
+      assert headers["signature-input"] =~
+               ~s(keyid="#{actor.data["id"]}#ml-dsa-44-key";alg="ml-dsa-44")
+    end
+  end
 end

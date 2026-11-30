@@ -1,7 +1,7 @@
 defmodule ActivityPub.Safety.LdSignaturesConfigTest do
   @moduledoc """
   Whether a Linked Data signature (`RsaSignature2017`) in a document is checked is `config :activity_pub, :incoming_signatures, ld_signatures:`
-  
+
   - with `:ignore` the document is handled as if it carried none, so a delivery not signed by its actor is fetched from its origin instead. 
   - with `:verify` the signature is checked, and one by the document's actor vouches for it.
   """
@@ -115,7 +115,13 @@ defmodule ActivityPub.Safety.LdSignaturesConfigTest do
              ),
              "the activity was accepted on its LD signature"
 
-      assert Enum.any?(fetched_urls(), &String.starts_with?(&1, alice.ap_id |> URI.parse() |> Map.put(:path, nil) |> URI.to_string())),
+      assert Enum.any?(
+               fetched_urls(),
+               &String.starts_with?(
+                 &1,
+                 alice.ap_id |> URI.parse() |> Map.put(:path, nil) |> URI.to_string()
+               )
+             ),
              "the activity's origin was not asked for it"
     end
 

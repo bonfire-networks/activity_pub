@@ -16,7 +16,7 @@ defmodule ActivityPub.Safety.IntegrityProofs.Resolver do
   alias ActivityPub.Safety.Multibase
   alias ActivityPub.Actor
 
-  @type resolved :: %{controller: String.t(), key: {:ed25519 | :mldsa44, binary()}}
+  @type resolved :: %{controller: String.t(), key: {Multibase.key_type(), binary()}}
 
   @doc """
   Resolves a verification method.

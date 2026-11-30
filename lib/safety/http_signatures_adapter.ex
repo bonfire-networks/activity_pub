@@ -12,6 +12,7 @@ defmodule ActivityPub.Safety.HTTP.Signatures do
   use Arrows
 
   alias ActivityPub.Safety.Keys
+  alias ActivityPub.Safety.IntegrityProofs.Resolver
   alias ActivityPub.Federator.Fetcher
   alias ActivityPub.Instances
 
@@ -25,6 +26,36 @@ defmodule ActivityPub.Safety.HTTP.Signatures do
   end
 
   def get_public_key(key_id) do
+    with {:ok, actor_id} <- Keys.key_id_to_actor_id(key_id),
+         {:ok, %{data: data}} <- ActivityPub.Actor.get_cached(ap_id: actor_id),
+         {:ok, _} = found <- multikey_public_key(key_id, data) do
+      found
+    else
+      _ -> get_pem_public_key(key_id)
+    end
+  end
+
+  # A keyId naming one of the actor's `assertionMethod` Multikeys (FEP-521a), as Pixelfed signs RFC 9421 with Ed25519 or ML-DSA: the key, read by `IntegrityProofs.Resolver`, which also checks the entry's controller, revocation and expiry. Only when the actor document we hold lists that keyId, so a request signed with `#main-key` costs no lookup beyond it; a key the actor added since we stored it is found by `fetch_fresh_public_key/1`, which HTTPSignatures calls when the first key fails.
+  defp multikey_public_key(key_id, data) do
+    listed? =
+      data["assertionMethod"]
+      |> List.wrap()
+      |> Enum.any?(&(is_map(&1) and &1["id"] == key_id))
+
+    with true <- listed?,
+         {:ok, %{key: key}} <- Resolver.resolve(key_id) do
+      {:ok, multikey_to_public_key(key)}
+    else
+      false -> :not_listed
+      e -> error(e, "Could not read the Multikey named by the signature")
+    end
+  end
+
+  # the key terms `HTTPSignatures.RFC9421.verify/3` takes
+  defp multikey_to_public_key({:ed25519, raw}), do: {:ed_pub, :ed25519, raw}
+  defp multikey_to_public_key({mldsa, raw}), do: {:"ML-DSAPublicKey", mldsa, raw}
+
+  defp get_pem_public_key(key_id) do
     with {:ok, actor_id} <- Keys.key_id_to_actor_id(key_id) |> debug("actor_id"),
          {:ok, public_key} <-
            Keys.get_public_key_for_ap_id(actor_id)
@@ -76,14 +107,21 @@ defmodule ActivityPub.Safety.HTTP.Signatures do
   def fetch_fresh_public_key(key_id) do
     with {:ok, actor_id} <- Keys.key_id_to_actor_id(key_id),
          # Ensure the remote actor is freshly fetched before updating
-         {:ok, actor} <- Fetcher.fetch_fresh_object_from_id(actor_id),
-         #  {:ok, actor} <- Actor.update_actor(actor_id, actor) |> debug,
-         {:ok, public_key} <- Keys.fetch_public_key_for_ap_id(actor),
-         {:ok, decoded} <- Keys.public_key_decode(public_key) do
-      {:ok, decoded}
-    else
-      e ->
-        error(e)
+         {:ok, actor} <- Fetcher.fetch_fresh_object_from_id(actor_id) do
+      case multikey_public_key(key_id, actor.data) do
+        {:ok, _} = found ->
+          found
+
+        _ ->
+          with {:ok, public_key} <- Keys.fetch_public_key_for_ap_id(actor),
+               {:ok, decoded} <- Keys.public_key_decode(public_key) do
+            {:ok, decoded}
+          end
+      end
+    end
+    |> case do
+      {:ok, _} = found -> found
+      e -> error(e)
     end
   end
 
@@ -112,6 +150,74 @@ defmodule ActivityPub.Safety.HTTP.Signatures do
   end
 
   def maybe_put_signature_format(_, _), do: :ok
+
+  # the algorithms, other than RSA, that we sign RFC 9421 with for a host that verifies them, from most to least preferred among ML-DSA
+  @mldsa_algs ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87"]
+  @signing_algs ["ed25519" | @mldsa_algs]
+
+  @doc """
+  The algorithms other than RSA (`"ed25519"`, `"ml-dsa-44"`, `"ml-dsa-65"`, `"ml-dsa-87"`) a host is known to verify RFC 9421 signatures with: learned from the `alg`s of its `Accept-Signature` responses, from the `alg` of requests it signs to us, and from the Multikeys its actors publish. `[]` when none is known, and then it gets RSA.
+  """
+  def get_signature_algs(host) when is_binary(host) do
+    case Instances.get_host_cache(host, :signature_algs) do
+      algs when is_list(algs) -> algs
+      _ -> []
+    end
+  end
+
+  def get_signature_algs(_), do: []
+
+  @doc "Adds to the algorithms a host is known to verify (see `get_signature_algs/1`); any but those we sign with is left out."
+  def maybe_put_signature_algs(host, algs) when is_binary(host) do
+    case algs |> List.wrap() |> Enum.filter(&(&1 in @signing_algs)) do
+      [] ->
+        :ok
+
+      new ->
+        Instances.put_host_cache(
+          host,
+          :signature_algs,
+          Enum.uniq(get_signature_algs(host) ++ new)
+        )
+    end
+  end
+
+  def maybe_put_signature_algs(_, _), do: :ok
+
+  @doc """
+  The algorithm to sign an RFC 9421 request to a host with, for an actor whose ML-DSA level is `level`, or nil for RSA: ML-DSA at `level` if the host verifies it, else at the lowest higher level it verifies (never a lower one), else Ed25519 if it verifies that.
+  """
+  def choose_signature_alg(host, level) do
+    algs = get_signature_algs(host)
+
+    @mldsa_algs
+    |> Enum.drop_while(&(&1 != level))
+    |> Enum.find(&(&1 in algs)) ||
+      if("ed25519" in algs, do: "ed25519")
+  end
+
+  @doc "Notes the algorithms an actor's published Multikeys (FEP-521a, in `assertionMethod`) are for, as ones its host verifies. Only keys the actor itself controls count."
+  def maybe_note_multikey_algs(%{"id" => id, "assertionMethod" => methods}) when is_binary(id) do
+    algs =
+      methods
+      |> List.wrap()
+      |> Enum.filter(
+        &(is_map(&1) and &1["controller"] == id and "Multikey" in List.wrap(&1["type"]))
+      )
+      |> Enum.flat_map(fn method ->
+        case ActivityPub.Safety.Multibase.decode_multikey(method["publicKeyMultibase"]) do
+          {:ok, {:ed25519, _}} -> ["ed25519"]
+          {:ok, {:mldsa44, _}} -> ["ml-dsa-44"]
+          {:ok, {:mldsa65, _}} -> ["ml-dsa-65"]
+          {:ok, {:mldsa87, _}} -> ["ml-dsa-87"]
+          _ -> []
+        end
+      end)
+
+    maybe_put_signature_algs(ActivityPub.Utils.authority(id), algs)
+  end
+
+  def maybe_note_multikey_algs(_), do: :ok
 
   @doc """
   Checks if actor data advertises RFC 9421 support via FEP-844e.
@@ -245,20 +351,32 @@ defmodule ActivityPub.Safety.HTTP.Signatures do
   end
 
   def maybe_cache_accept_signature(host_or_uri, headers) when is_list(headers) do
-    if Enum.any?(headers, fn {k, _v} -> String.downcase(k) == "accept-signature" end) do
-      host = extract_host(host_or_uri)
+    case Enum.find(headers, fn {k, _v} -> String.downcase(k) == "accept-signature" end) do
+      {_, value} ->
+        host = extract_host(host_or_uri)
 
-      if is_binary(host) do
-        maybe_put_signature_format(host, :rfc9421)
-      else
+        if is_binary(host) do
+          maybe_put_signature_format(host, :rfc9421)
+          maybe_put_signature_algs(host, accept_signature_algs(value))
+        else
+          :ok
+        end
+
+      nil ->
         :ok
-      end
-    else
-      :ok
     end
   end
 
   def maybe_cache_accept_signature(_, _), do: :ok
+
+  # the `alg` parameters of an Accept-Signature value, one per member (RFC 9421 §5.1: `sig1=("@method" …);alg="ml-dsa-44", sig2=…`)
+  defp accept_signature_algs(value) when is_binary(value) do
+    ~r/;\s*alg="([^"]+)"/
+    |> Regex.scan(value, capture: :all_but_first)
+    |> List.flatten()
+  end
+
+  defp accept_signature_algs(_), do: []
 
   defp extract_host(%URI{} = uri), do: ActivityPub.Utils.authority(uri)
 

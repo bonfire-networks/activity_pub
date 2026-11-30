@@ -400,6 +400,77 @@ defmodule ActivityPub.Safety.SignatureTest do
     end
   end
 
+  # A local actor's ML-DSA key is stored as more PEM blocks after its RSA key, in the same text. Everything that uses the RSA key must give exactly what it gives with the RSA key alone.
+  describe "an RSA key with an ML-DSA key stored after it" do
+    setup do
+      {public, private} = :public_key.generate_key(:mldsa44)
+
+      mldsa_blocks =
+        :public_key.pem_encode([
+          :public_key.pem_entry_encode(:PrivateKeyInfo, private),
+          :public_key.pem_entry_encode(:SubjectPublicKeyInfo, public)
+        ])
+
+      %{both: @private_key <> "\n" <> mldsa_blocks}
+    end
+
+    test "keypair_from_pem gives the same RSA pair", %{both: both} do
+      assert {:ok, private, public} = Keys.keypair_from_pem(@private_key)
+      assert Keys.keypair_from_pem(both) == {:ok, private, public}
+    end
+
+    test "keypair_from_pem reads an RSA key in PKCS#8 form (BEGIN PRIVATE KEY), alone or with an ML-DSA key",
+         %{both: both} do
+      assert {:ok, private, public} = Keys.keypair_from_pem(@private_key)
+
+      pkcs8 = :public_key.pem_encode([:public_key.pem_entry_encode(:PrivateKeyInfo, private)])
+      assert pkcs8 =~ "BEGIN PRIVATE KEY"
+
+      [_rsa_block, mldsa_blocks] = String.split(both, "-----END RSA PRIVATE KEY-----\n", parts: 2)
+
+      assert Keys.keypair_from_pem(pkcs8) == {:ok, private, public}
+      assert Keys.keypair_from_pem(pkcs8 <> mldsa_blocks) == {:ok, private, public}
+    end
+
+    test "a signature is the same as with the RSA key alone", %{both: both} do
+      actor = local_actor(%{keys: @private_key})
+      headers = %{host: "test.test", "content-length": 100}
+
+      assert {:ok, rsa_only} = Keys.sign(actor, headers)
+      assert Keys.sign(%{actor | keys: both}, headers) == {:ok, rsa_only}
+    end
+
+    test "the published RSA public key is the same", %{both: both} do
+      %{actor: actor} = local_actor()
+
+      published = fn pem ->
+        Keys.add_public_key(%{actor | keys: pem}, false).data["publicKey"]["publicKeyPem"]
+      end
+
+      assert published.(@private_key) =~ "BEGIN PUBLIC KEY"
+      assert published.(both) == published.(@private_key)
+    end
+
+    test "the Ed25519 key derived from the RSA key is the same", %{both: both} do
+      assert {:ok, ed25519} = Keys.ed25519_keypair(%{keys: @private_key, local: true})
+      assert Keys.ed25519_keypair(%{keys: both, local: true}) == {:ok, ed25519}
+    end
+
+    test "decrypting with it works", %{both: both} do
+      {:ok, encrypted} =
+        ActivityPub.Safety.Encryption.encrypt("secret", %{keys: @public_key})
+
+      for pem <- [@private_key, both] do
+        assert ActivityPub.Safety.Encryption.decrypt(encrypted, %Actor{local: true, keys: pem}) ==
+                 {:ok, "secret"}
+      end
+    end
+
+    test "a remote actor's public PEM still reads as before" do
+      assert Keys.public_key_from_data(%{keys: @public_key}) == {:ok, @public_key}
+    end
+  end
+
   describe "publicKey as a list" do
     test "public_key_from_data handles publicKey as a list" do
       pem1 = @public_key

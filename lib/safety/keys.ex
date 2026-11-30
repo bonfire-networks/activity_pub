@@ -23,6 +23,13 @@ defmodule ActivityPub.Safety.Keys do
   # separates the Ed25519 key from anything else made from the same RSA key; `v1` leaves room to derive another later
   @ed25519_label "bonfire ed25519 assertion key v1"
 
+  # ML-DSA level (the RFC 9421 `alg` name) => {OTP key type, multicodec}
+  @mldsa_levels %{
+    "ml-dsa-44" => {:mldsa44, 0x1210},
+    "ml-dsa-65" => {:mldsa65, 0x1211},
+    "ml-dsa-87" => {:mldsa87, 0x1212}
+  }
+
   @doc """
   Get the public key for given actor AP ID.
   """
@@ -147,18 +154,47 @@ defmodule ActivityPub.Safety.Keys do
           Multibase.encode(Multibase.encode_varint(0xED) <> public, :base58btc)
       }
 
+      ours = [entry | mldsa_assertion_methods(actor, id)]
+      our_ids = Enum.map(ours, & &1["id"])
+
       others =
         data["assertionMethod"]
         |> List.wrap()
-        |> Enum.reject(&(is_map(&1) and &1["id"] == entry["id"]))
+        |> Enum.reject(&(is_map(&1) and &1["id"] in our_ids))
 
-      Map.put(data, "assertionMethod", others ++ [entry])
+      Map.put(data, "assertionMethod", others ++ ours)
     else
       e ->
         warn(e, "Could not add the Ed25519 key to the actor's assertionMethod")
         data
     end
   end
+
+  # The ML-DSA keys the actor has stored, every level, as Multikeys (`#ml-dsa-44-key` and so on, the ids Pixelfed uses), so that signatures made with an older level still verify. None is made here: showing an actor, which anyone can ask for, never writes a key. `u` (base64url: the W3C quantum-resistant draft and FEP-521b; it seems every ML-DSA reader takes `z` too) unless configured otherwise.
+  # Only the public blocks are decoded: this runs on every actor render, and the private ones are several KB each.
+  defp mldsa_assertion_methods(%{keys: pem}, id) when is_binary(pem) do
+    encoding = Config.get([:mldsa_multikey_encoding], :base64url)
+
+    public_keys =
+      pem
+      |> :public_key.pem_decode()
+      |> Enum.filter(&(elem(&1, 0) == :SubjectPublicKeyInfo))
+      |> Enum.map(&:public_key.pem_entry_decode/1)
+
+    for {level, {type, code}} <- Enum.sort(@mldsa_levels),
+        {:"ML-DSAPublicKey", ^type, raw} <- [
+          Enum.find(public_keys, &match?({:"ML-DSAPublicKey", ^type, _}, &1))
+        ] do
+      %{
+        "id" => "#{id}##{level}-key",
+        "type" => "Multikey",
+        "controller" => id,
+        "publicKeyMultibase" => Multibase.encode(Multibase.encode_varint(code) <> raw, encoding)
+      }
+    end
+  end
+
+  defp mldsa_assertion_methods(_actor, _id), do: []
 
   @doc """
   Checks if an actor struct has a non-nil keys field and generates a PEM if it doesn't.
@@ -248,20 +284,155 @@ defmodule ActivityPub.Safety.Keys do
 
   def ed25519_keypair(_actor), do: {:error, :not_a_local_actor}
 
-  def keypair_from_pem(pem) when is_binary(pem) do
-    with [private_key_code] <- :public_key.pem_decode(pem),
-         private_key <- :public_key.pem_entry_decode(private_key_code),
-         {:RSAPrivateKey, _, modulus, exponent, _, _, _, _, _, _, _} <-
-           private_key do
-      {:ok, private_key, {:RSAPublicKey, modulus, exponent}}
+  @doc "The ML-DSA level this instance makes keys at, as the RFC 9421 `alg` name (`\"ml-dsa-44\"` unless configured)."
+  def mldsa_level, do: Config.get([:pq_signature_level], "ml-dsa-44")
+
+  @doc """
+  The ML-DSA key of a local actor at a level (default: `mldsa_level/0`), as `{:ok, %{level: "ml-dsa-44", private: private, public: public}}` with the `:public_key` records, for RFC 9421 HTTP signatures.
+
+  It can't be derived from the RSA key, as the Ed25519 key is: OTP can't compute an ML-DSA public key from a seed. So it is made the first time it is asked for, and stored as two more PEM blocks (PKCS#8 private, SubjectPublicKeyInfo public) after the RSA key, in the same text. A key at another level is kept, so a level change doesn't make signatures already sent unverifiable.
+
+  `{:error, _}` for an actor that is not ours, a level other than the three, or an OTP without ML-DSA.
+  """
+  def mldsa_keypair(actor, level \\ mldsa_level())
+
+  def mldsa_keypair(%{local: true} = actor, level) do
+    with {:ok, type} <- mldsa_type(level) do
+      # the key the struct holds, if it has it: this runs for every delivery signed with ML-DSA, so the stored keys are only asked for when it hasn't
+      case mldsa_keys_from_pem(Map.get(actor, :keys)) do
+        %{^level => key} -> {:ok, key}
+        _ -> stored_mldsa_keypair(actor, level, type)
+      end
+    end
+  end
+
+  def mldsa_keypair(_actor, _level), do: {:error, :not_a_local_actor}
+
+  # what is stored is asked, not the struct we were given: that can be older than a key another request has added since
+  defp stored_mldsa_keypair(actor, level, type) do
+    with {:ok, %{keys: pem} = stored} when is_binary(pem) <- stored_or_new_keys(actor) do
+      case mldsa_keys_from_pem(pem) do
+        %{^level => key} -> {:ok, key}
+        _ -> add_mldsa_key(stored, pem, level, type)
+      end
     else
-      {:RSAPublicKey, modulus, exponent} -> {:ok, nil, {:RSAPublicKey, modulus, exponent}}
-      error -> error(error)
+      {:error, _} = e -> e
+      other -> error(other, "no ML-DSA key for this actor")
+    end
+  end
+
+  defp mldsa_type(level) do
+    case @mldsa_levels[level] do
+      {type, _} ->
+        if type in :crypto.supports(:public_keys),
+          do: {:ok, type},
+          else: {:error, :mldsa_not_supported}
+
+      nil ->
+        {:error, :unsupported_level}
+    end
+  end
+
+  defp stored_or_new_keys(actor) do
+    case stored_keys(actor) do
+      {:ok, stored} -> {:ok, stored}
+      :none -> ensure_keys_present(actor)
+    end
+  end
+
+  # Saved only if the stored keys are still `pem` (`expect_stored_keys`), so that requests adding a key at once don't replace each other's. The one that loses reads the key the winner stored; if the winner added another level instead, ours is added after it.
+  defp add_mldsa_key(actor, pem, level, type, attempts \\ 3) do
+    {public, private} = :public_key.generate_key(type)
+
+    new_pem =
+      String.trim_trailing(pem) <>
+        "\n" <>
+        :public_key.pem_encode([
+          :public_key.pem_entry_encode(:PrivateKeyInfo, private),
+          :public_key.pem_entry_encode(:SubjectPublicKeyInfo, public)
+        ])
+
+    with {:ok, %{keys: saved_pem} = saved} when is_binary(saved_pem) <-
+           Adapter.update_local_actor(actor, %{keys: new_pem, expect_stored_keys: pem}) do
+      Actor.set_cache(saved)
+
+      case mldsa_keys_from_pem(saved_pem) do
+        %{^level => key} ->
+          {:ok, key}
+
+        _ when attempts > 1 ->
+          add_mldsa_key(saved, saved_pem, level, type, attempts - 1)
+
+        other ->
+          error(other, "the ML-DSA key could not be stored")
+      end
+    end
+  end
+
+  @doc "The ML-DSA keys stored in a key text, by level: `%{\"ml-dsa-44\" => %{level:, private:, public:}}`. A level's private key is paired with the public key of the same level; the first of each is taken."
+  def mldsa_keys_from_pem(pem) when is_binary(pem) do
+    decoded =
+      pem
+      |> :public_key.pem_decode()
+      |> Enum.filter(&(elem(&1, 0) in [:PrivateKeyInfo, :SubjectPublicKeyInfo]))
+      |> Enum.map(&:public_key.pem_entry_decode/1)
+
+    @mldsa_levels
+    |> Enum.flat_map(fn {level, {type, _}} ->
+      with {:"ML-DSAPrivateKey", ^type, _, _} = private <-
+             Enum.find(decoded, &match?({:"ML-DSAPrivateKey", ^type, _, _}, &1)),
+           {:"ML-DSAPublicKey", ^type, _} = public <-
+             Enum.find(decoded, &match?({:"ML-DSAPublicKey", ^type, _}, &1)) do
+        [{level, %{level: level, private: private, public: public}}]
+      else
+        _ -> []
+      end
+    end)
+    |> Map.new()
+  end
+
+  def mldsa_keys_from_pem(_), do: %{}
+
+  # A local actor's text can hold more than its RSA key (its ML-DSA keys are stored after it), so the RSA entry is picked by its PEM type, and an `RSA PRIVATE KEY` entry (what we generate) is found without decoding the others: the ML-DSA ones are several KB each, and signing a delivery doesn't need them. A PKCS#8 `PRIVATE KEY` entry can be RSA or ML-DSA, so those are decoded until one is RSA.
+  def keypair_from_pem(pem) when is_binary(pem) do
+    entries = :public_key.pem_decode(pem)
+
+    (rsa_private_key(List.keyfind(entries, :RSAPrivateKey, 0) |> List.wrap()) ||
+       rsa_private_key(Enum.filter(entries, &(elem(&1, 0) == :PrivateKeyInfo))) ||
+       rsa_public_key(entries))
+    |> case do
+      {:ok, _, _} = keypair -> keypair
+      _ -> error(entries, "No RSA key found in the PEM")
     end
   end
 
   def keypair_from_pem(pem) do
     error(pem, "Could not get keys for actor (expected a PEM)")
+  end
+
+  # the first of these entries that decodes to an RSA private key, with its public key
+  defp rsa_private_key(entries) do
+    Enum.find_value(entries, fn entry ->
+      case :public_key.pem_entry_decode(entry) do
+        {:RSAPrivateKey, _, modulus, exponent, _, _, _, _, _, _, _} = private_key ->
+          {:ok, private_key, {:RSAPublicKey, modulus, exponent}}
+
+        _ ->
+          nil
+      end
+    end)
+  end
+
+  # a PEM with only a public key (a remote actor's): the first entry that decodes to an RSA public key
+  defp rsa_public_key(entries) do
+    entries
+    |> Enum.filter(&(elem(&1, 0) in [:RSAPublicKey, :SubjectPublicKeyInfo]))
+    |> Enum.find_value(fn entry ->
+      case :public_key.pem_entry_decode(entry) do
+        {:RSAPublicKey, _, _} = public_key -> {:ok, nil, public_key}
+        _ -> nil
+      end
+    end)
   end
 
   def key_id_to_actor_id(key_id) do
@@ -315,7 +486,29 @@ defmodule ActivityPub.Safety.Keys do
     end
   end
 
-  def sign(%{keys: _} = actor, headers, opts \\ []) do
+  @doc """
+  Signs a request as the actor: with its RSA key (`#main-key`), or, given `alg: "ed25519"` or an ML-DSA level (`"ml-dsa-44"` …) and `format: :rfc9421`, with that key (`#ed25519-key`, `#ml-dsa-44-key` …, made first if it's an ML-DSA level the actor has no key for). If that key can't be had (eg. an OTP without ML-DSA), it signs with RSA instead.
+  """
+  def sign(actor, headers, opts \\ [])
+
+  def sign(%{keys: _} = actor, headers, opts) do
+    case Keyword.get(opts, :alg) do
+      alg when is_binary(alg) ->
+        case alg_signing_key(actor, alg) do
+          {:ok, private_key, fragment} ->
+            {:ok, HTTPSignatures.sign(private_key, actor.data["id"] <> fragment, headers, opts)}
+
+          e ->
+            warn(e, "Could not sign with #{alg}, signing with RSA")
+            sign_rsa(actor, headers, Keyword.delete(opts, :alg))
+        end
+
+      _ ->
+        sign_rsa(actor, headers, Keyword.delete(opts, :alg))
+    end
+  end
+
+  defp sign_rsa(actor, headers, opts) do
     with {:ok, actor} <- ensure_keys_present(actor),
          {:ok, private_key, public_key} when not is_nil(private_key) <-
            Keys.keypair_from_pem(actor.keys) do
@@ -329,6 +522,21 @@ defmodule ActivityPub.Safety.Keys do
       {:ok, HTTPSignatures.sign(private_key, key_id, headers, opts)}
     end
   end
+
+  # the private key for an `alg`, in the form `HTTPSignatures` signs with, and the keyId fragment it is published under
+  defp alg_signing_key(actor, "ed25519") do
+    with {:ok, {public, private}} <- ed25519_keypair(actor) do
+      {:ok, {:ed_pri, :ed25519, public, private}, "#ed25519-key"}
+    end
+  end
+
+  defp alg_signing_key(actor, "ml-dsa-" <> _ = level) do
+    with {:ok, %{private: private}} <- mldsa_keypair(actor, level) do
+      {:ok, private, "##{level}-key"}
+    end
+  end
+
+  defp alg_signing_key(_actor, alg), do: {:error, {:unsupported_alg, alg}}
 
   def maybe_add_fetch_signature_headers(headers, id, options \\ []) do
     # enabled by default :-)
@@ -360,7 +568,8 @@ defmodule ActivityPub.Safety.Keys do
                "@query" => uri.query
              },
              format: :rfc9421,
-             components: ["@method", "@target-uri"]
+             components: ["@method", "@target-uri"],
+             alg: SignaturesAdapter.choose_signature_alg(http_host(uri), mldsa_level())
            ) do
       [{"signature-input", sig_input}, {"signature", sig}]
     else

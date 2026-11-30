@@ -63,6 +63,14 @@ defmodule ActivityPub.Web.Plugs.HTTPSignaturePlug do
       if is_binary(validated?) do
         format = if has_rfc9421?, do: :rfc9421, else: :cavage
         SignaturesAdapter.maybe_put_signature_format(validated?, format)
+
+        # a host that signs with Ed25519 or ML-DSA verifies it too, so we can sign to it with ours. The `alg` is the key's (a different one fails verification), so it is what verified.
+        if has_rfc9421?,
+          do:
+            SignaturesAdapter.maybe_put_signature_algs(
+              validated?,
+              HTTPSignatures.extract_signature(conn)["algorithm"]
+            )
       end
 
       # Reject signatures with stale Date headers to prevent replay attacks

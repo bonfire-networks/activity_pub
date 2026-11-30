@@ -155,6 +155,13 @@ defmodule ActivityPub.Safety.IntegrityProofs.CryptosuitesTest do
 
       assert Cryptosuites.verify("eddsa-jcs-2022", hash, signature, {:mldsa44, key}) ==
                {:error, :key_type_mismatch}
+
+      # the other ML-DSA levels are read from actors for HTTP signatures, but mldsa44-jcs-2024 is ML-DSA-44 only
+      for level <- [:mldsa65, :mldsa87] do
+        assert Cryptosuites.verify("mldsa44-jcs-2024", hash, signature, {level, key},
+                 supported: ["eddsa-jcs-2022", "mldsa44-jcs-2024"]
+               ) == {:error, :key_type_mismatch}
+      end
     end
   end
 end

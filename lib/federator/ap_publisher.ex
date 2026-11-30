@@ -310,7 +310,13 @@ defmodule ActivityPub.Federator.APPublisher do
     with {:ok, {sig_input, sig}} <-
            ActivityPub.Safety.Keys.sign(actor, headers,
              format: :rfc9421,
-             components: ["@method", "@target-uri", "content-digest"]
+             components: ["@method", "@target-uri", "content-digest"],
+             # Ed25519 or ML-DSA for a host known to verify it, else RSA (nil)
+             alg:
+               ActivityPub.Safety.HTTP.Signatures.choose_signature_alg(
+                 ActivityPub.Utils.authority(uri),
+                 ActivityPub.Safety.Keys.mldsa_level()
+               )
            ) do
       debug(sig_input, "RFC 9421 outgoing signature-input")
       debug(headers, "RFC 9421 outgoing headers/components")

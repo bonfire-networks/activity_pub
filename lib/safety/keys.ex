@@ -292,7 +292,7 @@ defmodule ActivityPub.Safety.Keys do
 
   It can't be derived from the RSA key, as the Ed25519 key is: OTP can't compute an ML-DSA public key from a seed. So it is made the first time it is asked for, and stored as two more PEM blocks (PKCS#8 private, SubjectPublicKeyInfo public) after the RSA key, in the same text. A key at another level is kept, so a level change doesn't make signatures already sent unverifiable.
 
-  `{:error, _}` for an actor that is not ours, a level other than the three, or an OTP without ML-DSA.
+  `{:error, _}` for an actor that is not ours, a level other than the three, or an OTP without ML-DSA or that can't store its keys (29.1.2).
   """
   def mldsa_keypair(actor, level \\ mldsa_level())
 
@@ -342,17 +342,9 @@ defmodule ActivityPub.Safety.Keys do
 
   # Saved only if the stored keys are still `pem` (`expect_stored_keys`), so that requests adding a key at once don't replace each other's. The one that loses reads the key the winner stored; if the winner added another level instead, ours is added after it.
   defp add_mldsa_key(actor, pem, level, type, attempts \\ 3) do
-    {public, private} = :public_key.generate_key(type)
-
-    new_pem =
-      String.trim_trailing(pem) <>
-        "\n" <>
-        :public_key.pem_encode([
-          :public_key.pem_entry_encode(:PrivateKeyInfo, private),
-          :public_key.pem_entry_encode(:SubjectPublicKeyInfo, public)
-        ])
-
-    with {:ok, %{keys: saved_pem} = saved} when is_binary(saved_pem) <-
+    with {:ok, key_pem} <- new_mldsa_pem(type),
+         new_pem = String.trim_trailing(pem) <> "\n" <> key_pem,
+         {:ok, %{keys: saved_pem} = saved} when is_binary(saved_pem) <-
            Adapter.update_local_actor(actor, %{keys: new_pem, expect_stored_keys: pem}) do
       Actor.set_cache(saved)
 
@@ -367,6 +359,21 @@ defmodule ActivityPub.Safety.Keys do
           error(other, "the ML-DSA key could not be stored")
       end
     end
+  end
+
+  # OTP 29.1.2 generates ML-DSA keys but can't PEM-encode the private key (`{:asn1, {:invalid_choice_type, :expandedkey}}`, fixed in 29.1.3); there, as with an OTP without ML-DSA, deliveries are signed with RSA
+  defp new_mldsa_pem(type) do
+    {public, private} = :public_key.generate_key(type)
+
+    {:ok,
+     :public_key.pem_encode([
+       :public_key.pem_entry_encode(:PrivateKeyInfo, private),
+       :public_key.pem_entry_encode(:SubjectPublicKeyInfo, public)
+     ])}
+  rescue
+    e ->
+      error(e, "This OTP can't store an ML-DSA key (OTP 29.1.2 can't; upgrade to 29.1.3 or later)")
+      {:error, :mldsa_not_supported}
   end
 
   @doc "The ML-DSA keys stored in a key text, by level: `%{\"ml-dsa-44\" => %{level:, private:, public:}}`. A level's private key is paired with the public key of the same level; the first of each is taken."

@@ -344,6 +344,25 @@ defmodule ActivityPub.Federator.AdaptiveSigningTest do
       assert stored_keys(actor) == stored
     end
 
+    # OTP 29.1.2 has ML-DSA but can't PEM-encode the private keys it generates (`{:asn1, {:invalid_choice_type, :expandedkey}}`, fixed in 29.1.3), so the key can't be stored
+    test "a host that verifies ML-DSA gets RSA if the ML-DSA key can't be stored, and nothing is stored",
+         %{actor: actor} do
+      stored = stored_keys(actor)
+
+      with_mock :public_key, [:passthrough, :unstick],
+        pem_entry_encode: fn
+          type, {:"ML-DSAPrivateKey", _, _, _} ->
+            :erlang.error({:asn1, {{:invalid_choice_type, :expandedkey}, [{type, []}]}})
+
+          type, key ->
+            :meck.passthrough([type, key])
+        end do
+        assert delivered_with(actor, ["ml-dsa-44"]) == {"main-key", nil}
+      end
+
+      assert stored_keys(actor) == stored
+    end
+
     test "a signed fetch makes the same choice", %{actor: actor} do
       host = "fetch-algs-#{System.unique_integer([:positive])}.example.com"
       SignaturesAdapter.maybe_put_signature_format(host, :rfc9421)

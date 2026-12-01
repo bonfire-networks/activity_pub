@@ -372,7 +372,11 @@ defmodule ActivityPub.Safety.Keys do
      ])}
   rescue
     e ->
-      error(e, "This OTP can't store an ML-DSA key (OTP 29.1.2 can't; upgrade to 29.1.3 or later)")
+      error(
+        e,
+        "This OTP can't store an ML-DSA key (OTP 29.1.2 can't; upgrade to 29.1.3 or later)"
+      )
+
       {:error, :mldsa_not_supported}
   end
 

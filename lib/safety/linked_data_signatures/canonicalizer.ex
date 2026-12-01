@@ -33,7 +33,11 @@ defmodule ActivityPub.Safety.LinkedDataSignatures.Canonicalizer do
   def document(json_map) do
     with {:ok, %{dataset: dataset} = document} <- to_rdf(json_map) do
       {:ok,
-       Map.put(document, :hash, :crypto.hash(:sha256, nquads(dataset)) |> Base.encode16(case: :lower))}
+       Map.put(
+         document,
+         :hash,
+         :crypto.hash(:sha256, nquads(dataset)) |> Base.encode16(case: :lower)
+       )}
     end
   end
 

@@ -186,7 +186,9 @@ defmodule ActivityPub.Safety.LdSignatureForgeryTest do
 
     test "a hiding property with no term definition", %{alice: alice, bob_note: note} do
       assert {:error, _} =
-               LinkedDataSignatures.verify(undo_replay(alice, note, hidden_under_undefined_term()))
+               LinkedDataSignatures.verify(
+                 undo_replay(alice, note, hidden_under_undefined_term())
+               )
     end
 
     test "a Create under ids that are not valid IRIs", %{alice: alice} do
@@ -232,7 +234,10 @@ defmodule ActivityPub.Safety.LdSignatureForgeryTest do
       )
 
       create =
-        Path.join(:code.priv_dir(:activity_pub), "../test/fixtures/ld_signed/mastodon.social-create.json")
+        Path.join(
+          :code.priv_dir(:activity_pub),
+          "../test/fixtures/ld_signed/mastodon.social-create.json"
+        )
         |> File.read!()
         |> Jason.decode!()
 
@@ -241,7 +246,10 @@ defmodule ActivityPub.Safety.LdSignatureForgeryTest do
   end
 
   describe "delivered by someone else" do
-    test "control: a boost Alice signed herself is stored as hers", %{alice: alice, bob_note: note} do
+    test "control: a boost Alice signed herself is stored as hers", %{
+      alice: alice,
+      bob_note: note
+    } do
       boost = alice |> announce(note) |> Map.put("@context", @context) |> ld_sign(alice)
 
       assert {:ok, _} = ReceiverHelpers.maybe_process_unsigned(@relay_headers, boost)

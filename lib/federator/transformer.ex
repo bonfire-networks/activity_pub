@@ -1771,14 +1771,33 @@ defmodule ActivityPub.Federator.Transformer do
     end
   end
 
+  # An `Accept` or `Reject` of an `Event` answers the event (going, or not going, as Friendica says it), not a `Follow` of ours: stored as the activity it is and handed to the adapter, which decides whether the event is one that takes answers
   def handle_incoming(
-        %{
-          "type" => "Accept" = type,
-          "object" => follow_object,
-          "actor" => _actor
-        } = data,
+        %{"type" => type, "object" => object, "actor" => _actor} = data,
         opts
-      ) do
+      )
+      when type in ["Accept", "Reject"] do
+    if event?(object),
+      do: maybe_handle_other_activity(data, opts),
+      else: handle_answer_to_follow(data, opts)
+  end
+
+  # an event we hold, named by its id or given inline
+  defp event?(%{"type" => type}), do: "Event" in List.wrap(type)
+
+  defp event?(id) when is_binary(id),
+    do: match?({:ok, %Object{data: %{"type" => "Event"}}}, Object.get_cached(ap_id: id))
+
+  defp event?(_), do: false
+
+  defp handle_answer_to_follow(
+         %{
+           "type" => "Accept" = type,
+           "object" => follow_object,
+           "actor" => _actor
+         } = data,
+         opts
+       ) do
     debug("Handle incoming Accept")
 
     with followed_actor <- Object.actor_from_data(data) |> debug("followed_actor"),
@@ -1818,14 +1837,14 @@ defmodule ActivityPub.Federator.Transformer do
     end
   end
 
-  def handle_incoming(
-        %{
-          "type" => "Reject" = type,
-          "object" => follow_object,
-          "actor" => _actor
-        } = data,
-        opts
-      ) do
+  defp handle_answer_to_follow(
+         %{
+           "type" => "Reject" = type,
+           "object" => follow_object,
+           "actor" => _actor
+         } = data,
+         opts
+       ) do
     debug("Handle incoming Reject")
 
     with followed_actor <- Object.actor_from_data(data) |> debug("followed_actor"),

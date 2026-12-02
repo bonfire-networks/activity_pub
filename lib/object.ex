@@ -918,8 +918,12 @@ defmodule ActivityPub.Object do
   end
 
   @doc """
-  Updates a follow activity's state (for locked accounts).
+  Updates a follow activity's state (for locked accounts). An object that is no activity (an `Event` that is accepted or rejected, say) has no state to update, and is returned as it is.
   """
+  def update_state(%Object{data: data} = object, _type, _state)
+      when not (is_map_key(data, "actor") and is_map_key(data, "object")),
+      do: {:ok, object}
+
   def update_state(
         %Object{data: %{"actor" => actor, "object" => object}} = activity,
         type,

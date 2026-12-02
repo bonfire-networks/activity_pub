@@ -228,6 +228,9 @@ defmodule ActivityPub do
     end
   end
 
+  defp accepted_object(%{"actor" => _, "object" => _} = activity_data), do: activity_data
+  defp accepted_object(%{"id" => id}), do: id
+
   defp accept_activity(
          %{
            to: to,
@@ -238,14 +241,15 @@ defmodule ActivityPub do
        ) do
     with actor_id <- actor.data["id"],
          {:ok, accepted_activity} <- Object.update_state(activity_to_accept, type, "accept"),
-         # somebody else's as they sent it, its `object` our accepted activity: Bonfire reads that activity's `actor` to know whose blocks and allowlists apply (`object_implied_actor_ids/1`), which an `object` sent as an id would not give
+         # somebody else's as they sent it, its `object` our accepted activity: Bonfire reads that activity's `actor` to know whose blocks and allowlists apply (`object_implied_actor_ids/1`), which an `object` sent as an id would not give. What is no activity (an `Event` answered for) is sent as its id
+         accepted <- accepted_object(accepted_activity.data),
          data <-
-           incoming_activity(opts, %{"object" => accepted_activity.data}, %{"to" => to}) ||
+           incoming_activity(opts, %{"object" => accepted}, %{"to" => to}) ||
              %{
                "to" => to,
                "type" => "Accept",
                "actor" => actor_id,
-               "object" => accepted_activity.data
+               "object" => accepted
              }
              |> Utils.maybe_put("bcc", params[:bcc])
              |> then(
@@ -323,6 +327,96 @@ defmodule ActivityPub do
          #  {:ok, activity} <- Object.get_cached(ap_id: activity),
          activity <- Map.put(activity, :pointer, adapter_object) do
       {:ok, activity}
+    end
+  end
+
+  @doc """
+  Generates and federates a `TentativeAccept`, a provisional "yes" ("interested", "maybe") to what `object` is: an `Event` to answer for, or the id of the `Invite` being answered (as Hubzilla and Friendica have it).
+
+  Unlike `accept/2`, it records no state on the object answered: that may be a remote one we hold no activity for. `object` may be an `ActivityPub.Object`, a map with an `"id"`, or an id; only its id is sent. `to` is who it is addressed to (eg. the organiser alone), with `cc` and `bcc` optional.
+  """
+  @spec tentative_accept(%{
+          :to => [any()],
+          :actor => Actor.t(),
+          :object => Object.t() | map() | binary(),
+          optional(atom()) => any()
+        }) ::
+          {:ok, Object.t()} | {:error, any()}
+  def tentative_accept(%{to: to, actor: actor, object: object} = params, opts \\ []) do
+    with data <-
+           incoming_activity(opts, %{"object" => extract_object_id(object)}, %{"to" => to}) ||
+             %{
+               "to" => to,
+               "type" => "TentativeAccept",
+               "actor" => actor.data["id"],
+               "object" => extract_object_id(object)
+             }
+             |> Utils.maybe_put("cc", params[:cc])
+             |> Utils.maybe_put("bcc", params[:bcc])
+             |> then(
+               &Map.put(
+                 &1,
+                 "id",
+                 params[:activity_id] || built_activity_id(params, actor.data["id"], &1)
+               )
+             ),
+         {:ok, activity} <-
+           Object.insert(data, Map.get(params, :local, true), Map.get(params, :pointer), opts),
+         :ok <- maybe_federate(actor, activity),
+         {:ok, adapter_object} <- Adapter.maybe_handle_activity(activity, opts) do
+      {:ok, Map.put(activity, :pointer, adapter_object)}
+    end
+  end
+
+  @doc """
+  Generates and federates an `Undo` of an activity its `actor` sent earlier (a `Join`, `TentativeAccept`, `Accept`, `Reject`...), via the data passed through `params`.
+
+  `object` is the activity undone, as an `ActivityPub.Object`, a map of its data, or its id (embedded when we hold it, else sent as the id). Unless `to` is given, the `Undo` goes to whoever the undone activity went to, with `cc` and `bcc` optional.
+  """
+  @spec undo(%{
+          :actor => Actor.t(),
+          :object => Object.t() | map() | binary(),
+          optional(atom()) => any()
+        }) ::
+          {:ok, Object.t()} | {:error, any()}
+  def undo(%{actor: actor, object: object} = params, opts \\ []) do
+    undone = undone_activity(object)
+    undone_data = if is_map(undone), do: undone, else: %{}
+
+    with data <-
+           incoming_activity(opts, %{"object" => undone}, %{
+             "to" => params[:to] || undone_data["to"] || []
+           }) ||
+             %{
+               "to" => params[:to] || undone_data["to"] || [],
+               "type" => "Undo",
+               "actor" => actor.data["id"],
+               "object" => undone
+             }
+             |> Utils.maybe_put("cc", params[:cc])
+             |> Utils.maybe_put("bcc", params[:bcc])
+             |> then(
+               &Map.put(
+                 &1,
+                 "id",
+                 params[:activity_id] || built_activity_id(params, actor.data["id"], &1)
+               )
+             ),
+         {:ok, activity} <-
+           Object.insert(data, Map.get(params, :local, true), Map.get(params, :pointer), opts),
+         :ok <- maybe_federate(actor, activity),
+         {:ok, adapter_object} <- Adapter.maybe_handle_activity(activity, opts) do
+      {:ok, Map.put(activity, :pointer, adapter_object)}
+    end
+  end
+
+  defp undone_activity(%Object{data: data}), do: data
+  defp undone_activity(%{"id" => _} = data), do: data
+
+  defp undone_activity(id) when is_binary(id) do
+    case Object.get_cached(ap_id: id) do
+      {:ok, %Object{data: data}} -> data
+      _ -> id
     end
   end
 

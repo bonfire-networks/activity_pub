@@ -156,7 +156,7 @@ defmodule ActivityPub.Safety.HTTP.Signatures do
   @signing_algs ["ed25519" | @mldsa_algs]
 
   @doc """
-  The algorithms other than RSA (`"ed25519"`, `"ml-dsa-44"`, `"ml-dsa-65"`, `"ml-dsa-87"`) a host is known to verify RFC 9421 signatures with: learned from the `alg`s of its `Accept-Signature` responses, from the `alg` of requests it signs to us, and from the Multikeys its actors publish. `[]` when none is known, and then it gets RSA.
+  The algorithms other than RSA (`"ed25519"`, `"ml-dsa-44"`, `"ml-dsa-65"`, `"ml-dsa-87"`) a host is known to verify RFC 9421 signatures with: learned from the `alg`s of its `Accept-Signature` responses, from the `alg` of requests it signs to us, and (ML-DSA only) from the Multikeys its actors publish (see `maybe_note_multikey_algs/1`). `[]` when none is known, and then it gets RSA.
   """
   def get_signature_algs(host) when is_binary(host) do
     case Instances.get_host_cache(host, :signature_algs) do
@@ -196,7 +196,11 @@ defmodule ActivityPub.Safety.HTTP.Signatures do
       if("ed25519" in algs, do: "ed25519")
   end
 
-  @doc "Notes the algorithms an actor's published Multikeys (FEP-521a, in `assertionMethod`) are for, as ones its host verifies. Only keys the actor itself controls count."
+  @doc """
+  Notes the ML-DSA levels of an actor's published Multikeys (FEP-521a, in `assertionMethod`) as ones its host verifies. Only keys the actor itself controls count.
+
+  Not Ed25519: servers publish an Ed25519 key for object integrity proofs (FEP-8b32) without verifying Ed25519 HTTP signatures, so a request signed with it gets a 401. A host gets Ed25519 once it signs a request to us with it or names it in `Accept-Signature`.
+  """
   def maybe_note_multikey_algs(%{"id" => id, "assertionMethod" => methods}) when is_binary(id) do
     algs =
       methods
@@ -206,7 +210,6 @@ defmodule ActivityPub.Safety.HTTP.Signatures do
       )
       |> Enum.flat_map(fn method ->
         case ActivityPub.Safety.Multibase.decode_multikey(method["publicKeyMultibase"]) do
-          {:ok, {:ed25519, _}} -> ["ed25519"]
           {:ok, {:mldsa44, _}} -> ["ml-dsa-44"]
           {:ok, {:mldsa65, _}} -> ["ml-dsa-65"]
           {:ok, {:mldsa87, _}} -> ["ml-dsa-87"]

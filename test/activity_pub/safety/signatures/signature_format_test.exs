@@ -199,7 +199,7 @@ defmodule ActivityPub.Safety.Signatures.SignatureFormatTest do
     end
   end
 
-  # Which algorithms a host verifies, so that we sign to it with Ed25519 or ML-DSA only when it can check them, and RSA otherwise. Learned from what it says (Accept-Signature), what it signs with (see the inbox tests), and what keys its actors publish.
+  # Which algorithms a host verifies, so that we sign to it with Ed25519 or ML-DSA only when it can check them, and RSA otherwise. Learned from what it says (Accept-Signature), what it signs with (see the inbox tests), and the ML-DSA keys its actors publish.
   describe "the algorithms a host verifies" do
     defp unique_host(name), do: "#{name}-#{System.unique_integer([:positive])}.example.com"
 
@@ -252,7 +252,8 @@ defmodule ActivityPub.Safety.Signatures.SignatureFormatTest do
       assert Enum.sort(SignaturesAdapter.get_signature_algs(host)) == ["ed25519", "ml-dsa-65"]
     end
 
-    test "from the Multikeys an actor of the host publishes, when we fetch it" do
+    # An ML-DSA Multikey is published for HTTP signatures (Pixelfed's are), but an Ed25519 one is also published for object integrity proofs (FEP-8b32) by servers that don't verify Ed25519 HTTP signatures, Bonfire before ML-DSA support among them: signing to those with Ed25519 gets a 401
+    test "ML-DSA levels from the Multikeys an actor of the host publishes, when we fetch it, but not Ed25519" do
       host = unique_host("multikey-actor")
       actor_id = "https://#{host}/users/alice"
       {ed_public, _} = :crypto.generate_key(:eddsa, :ed25519)
@@ -298,7 +299,7 @@ defmodule ActivityPub.Safety.Signatures.SignatureFormatTest do
       assert SignaturesAdapter.get_signature_algs(host) == []
       {:ok, _} = ActivityPub.Actor.get_cached_or_fetch(ap_id: actor_id)
 
-      assert Enum.sort(SignaturesAdapter.get_signature_algs(host)) == ["ed25519", "ml-dsa-65"]
+      assert SignaturesAdapter.get_signature_algs(host) == ["ml-dsa-65"]
     end
   end
 

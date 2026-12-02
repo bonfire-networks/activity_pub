@@ -17,9 +17,6 @@ defmodule ActivityPub.Federator.APPublisher do
 
   @behaviour ActivityPub.Federator.Publisher
 
-  # delivered to their addressees only, never fanned out to the actor's followers
-  @addressed_only_types ["Accept", "Reject", "Follow", "Like"]
-
   # handle all types
   def is_representable?(_activity), do: true
 
@@ -505,7 +502,7 @@ defmodule ActivityPub.Federator.APPublisher do
     followers =
       cond do
         # Accept/Reject, a Follow, a Like, and the Undo of either, are for the one actor they address. Neither is public, so without this they reach the fallback below, which sends to every follower allowed to see the object: all of them, for a public post
-        is_in(activity_data["type"], @addressed_only_types) or
+        activity_data["type"] in ActivityPub.Config.addressed_only_activity_types() or
           undo_of_addressed_only?(activity_data) or group_ban?(activity_data) or
           group_removal?(activity_data) or named_report?(activity_data) ->
           []
@@ -543,7 +540,7 @@ defmodule ActivityPub.Federator.APPublisher do
 
   # `make_unfollow_data/4` and `make_unlike_data/3` embed the activity they retract
   defp undo_of_addressed_only?(%{"type" => "Undo", "object" => %{"type" => type}}),
-    do: type in @addressed_only_types
+    do: type in ActivityPub.Config.addressed_only_activity_types()
 
   defp undo_of_addressed_only?(_), do: false
 

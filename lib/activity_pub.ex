@@ -59,8 +59,12 @@ defmodule ActivityPub do
              Map.get(params, :pointer),
              opts
            ),
-         # Skip federation for C2S activities - the adapter's outgoing path will handle it
-         :ok <- if(opts[:from_c2s], do: :ok, else: maybe_federate(actor, activity)),
+         # Skip federation for C2S activities - the adapter's outgoing path will handle it. `skip_delivery` stores the activity and its object without sending it to anyone, eg. to hold the object of something that is to be sent inside another activity
+         :ok <-
+           if(opts[:from_c2s] || opts[:skip_delivery],
+             do: :ok,
+             else: maybe_federate(actor, activity)
+           ),
          {:ok, adapter_object} <- Adapter.maybe_handle_activity(activity, opts),
          activity <- Map.put(activity, :pointer, adapter_object) do
       # Clear cache for the object we're replying to so its replies collection gets regenerated
@@ -350,6 +354,46 @@ defmodule ActivityPub do
                "type" => "TentativeAccept",
                "actor" => actor.data["id"],
                "object" => extract_object_id(object)
+             }
+             |> Utils.maybe_put("cc", params[:cc])
+             |> Utils.maybe_put("bcc", params[:bcc])
+             |> then(
+               &Map.put(
+                 &1,
+                 "id",
+                 params[:activity_id] || built_activity_id(params, actor.data["id"], &1)
+               )
+             ),
+         {:ok, activity} <-
+           Object.insert(data, Map.get(params, :local, true), Map.get(params, :pointer), opts),
+         :ok <- maybe_federate(actor, activity),
+         {:ok, adapter_object} <- Adapter.maybe_handle_activity(activity, opts) do
+      {:ok, Map.put(activity, :pointer, adapter_object)}
+    end
+  end
+
+  @doc """
+  Generates and federates an `Invite` from `actor` to the actors in `to`, for `object` (eg. an `Event`).
+
+  `object` may be an `ActivityPub.Object`, a map with an `"id"`, or an id. It is stored by its id, and goes out as the object we hold (so an `Event` is inside the `Invite`, for an invitee whose server has not seen it yet). `cc` and `bcc` are optional.
+  """
+  @spec invite(%{
+          :to => [any()],
+          :actor => Actor.t(),
+          :object => Object.t() | map() | binary(),
+          optional(atom()) => any()
+        }) ::
+          {:ok, Object.t()} | {:error, any()}
+  def invite(%{to: to, actor: actor, object: object} = params, opts \\ []) do
+    invited = extract_object_id(object)
+
+    with data <-
+           incoming_activity(opts, %{"object" => invited}, %{"to" => to}) ||
+             %{
+               "to" => to,
+               "type" => "Invite",
+               "actor" => actor.data["id"],
+               "object" => invited
              }
              |> Utils.maybe_put("cc", params[:cc])
              |> Utils.maybe_put("bcc", params[:bcc])

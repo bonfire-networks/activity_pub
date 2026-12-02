@@ -164,6 +164,12 @@ defmodule ActivityPub.Config do
       get([:instance, :bare_object_activity_types]) ||
         ["Follow", "Block", "Join", "Leave"]
 
+  @doc "Activity types delivered to the actors they address only, never fanned out to the sender's followers: the answer to a request, a follow, a like, an invitation, and the `Undo` of any of them. Read when an activity is published, so it can be changed at runtime."
+  def addressed_only_activity_types,
+    do:
+      get([:instance, :addressed_only_activity_types]) ||
+        ["Accept", "Reject", "Follow", "Like", "Invite"]
+
   @doc "Collections served whole, items inline and no `first`, because the implementations that read them do not follow pages (see `ObjectView.render(\"collection.json\", …)`). Only suitable for collections that stay small."
   def inline_collection_types,
     do: get([:instance, :inline_collection_types]) || ["moderators"]

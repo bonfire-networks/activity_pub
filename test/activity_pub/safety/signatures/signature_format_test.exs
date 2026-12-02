@@ -256,22 +256,50 @@ defmodule ActivityPub.Safety.Signatures.SignatureFormatTest do
     test "ML-DSA levels from the Multikeys an actor of the host publishes, when we fetch it, but not Ed25519" do
       host = unique_host("multikey-actor")
       actor_id = "https://#{host}/users/alice"
+
+      assert SignaturesAdapter.get_signature_algs(host) == []
+
+      fetch_actor_publishing!(actor_id, [
+        ed25519_multikey(actor_id),
+        multikey(actor_id, "#ml-dsa-65-key", 0x1211, :binary.copy(<<6>>, 1952), :base64url),
+        # a key the actor says someone else controls, which says nothing about what this host verifies
+        multikey(actor_id, "#other", 0x1212, :binary.copy(<<8>>, 2592), :base58btc)
+        |> Map.put("controller", "https://elsewhere.example/x")
+      ])
+
+      assert SignaturesAdapter.get_signature_algs(host) == ["ml-dsa-65"]
+    end
+
+    test "a host whose actors publish only an Ed25519 Multikey, as Bonfire before ML-DSA support does, is signed to with RSA" do
+      host = unique_host("ed25519-only-actor")
+      actor_id = "https://#{host}/pub/person/alice"
+
+      fetch_actor_publishing!(actor_id, [ed25519_multikey(actor_id)])
+
+      # nil = RSA, which every RFC 9421 verifier takes
+      assert SignaturesAdapter.choose_signature_alg(host, "ml-dsa-44") == nil
+    end
+
+    defp multikey(actor_id, fragment, code, raw, encoding) do
+      %{
+        "id" => actor_id <> fragment,
+        "type" => "Multikey",
+        "controller" => actor_id,
+        "publicKeyMultibase" =>
+          ActivityPub.Safety.Multibase.encode(
+            ActivityPub.Safety.Multibase.encode_varint(code) <> raw,
+            encoding
+          )
+      }
+    end
+
+    defp ed25519_multikey(actor_id) do
       {ed_public, _} = :crypto.generate_key(:eddsa, :ed25519)
-      mldsa65 = :binary.copy(<<6>>, 1952)
+      multikey(actor_id, "#ed25519-key", 0xED, ed_public, :base58btc)
+    end
 
-      multikey = fn fragment, code, raw, encoding ->
-        %{
-          "id" => actor_id <> fragment,
-          "type" => "Multikey",
-          "controller" => actor_id,
-          "publicKeyMultibase" =>
-            ActivityPub.Safety.Multibase.encode(
-              ActivityPub.Safety.Multibase.encode_varint(code) <> raw,
-              encoding
-            )
-        }
-      end
-
+    # fetches, through the real path, a remote actor that publishes `assertion_methods`
+    defp fetch_actor_publishing!(actor_id, assertion_methods) do
       actor = %{
         "@context" => "https://www.w3.org/ns/activitystreams",
         "id" => actor_id,
@@ -279,13 +307,7 @@ defmodule ActivityPub.Safety.Signatures.SignatureFormatTest do
         "preferredUsername" => "alice",
         "inbox" => actor_id <> "/inbox",
         "outbox" => actor_id <> "/outbox",
-        "assertionMethod" => [
-          multikey.("#ed25519-key", 0xED, ed_public, :base58btc),
-          multikey.("#ml-dsa-65-key", 0x1211, mldsa65, :base64url),
-          # a key the actor says someone else controls, which says nothing about what this host verifies
-          multikey.("#other", 0x1212, :binary.copy(<<8>>, 2592), :base58btc)
-          |> Map.put("controller", "https://elsewhere.example/x")
-        ]
+        "assertionMethod" => assertion_methods
       }
 
       mock(fn
@@ -296,10 +318,7 @@ defmodule ActivityPub.Safety.Signatures.SignatureFormatTest do
           apply(ActivityPub.Test.HttpRequestMock, :request, [env])
       end)
 
-      assert SignaturesAdapter.get_signature_algs(host) == []
       {:ok, _} = ActivityPub.Actor.get_cached_or_fetch(ap_id: actor_id)
-
-      assert SignaturesAdapter.get_signature_algs(host) == ["ml-dsa-65"]
     end
   end
 

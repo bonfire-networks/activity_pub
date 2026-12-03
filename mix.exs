@@ -107,7 +107,8 @@ defmodule ActivityPub.MixProject do
       # the visible text of HTML, for matching keywords (`ActivityPub.MRF.KeywordMatcher`)
       {:lazy_html, "~> 0.1"},
       # JSON-LD canonicalization for Linked Data Signature verification
-      {:json_ld, "~> 1.0.1"},
+      # 1.1 for its `safe:` option
+      {:json_ld, "~> 1.1"},
       {:rdf, "~> 3.0.0"}
     ]
   end

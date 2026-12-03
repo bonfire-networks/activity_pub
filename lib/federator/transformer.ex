@@ -2384,7 +2384,7 @@ defmodule ActivityPub.Federator.Transformer do
           "type" => "Update",
           "object" => %{"type" => type, "id" => update_actor_id} = update_actor_data,
           "actor" => actor_id
-        } = data,
+        },
         opts
       )
       when is_in(type, :supported_actor_types) and actor_id == update_actor_id do
@@ -2772,7 +2772,7 @@ defmodule ActivityPub.Federator.Transformer do
           "type" => "Undo",
           "object" => %{"type" => "Delete", "object" => deleted}
         } = _data,
-        opts
+        _opts
       ) do
     info("Handle incoming undo of a deletion")
 

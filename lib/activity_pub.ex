@@ -32,7 +32,7 @@ defmodule ActivityPub do
           optional(atom()) => any()
         }) ::
           {:ok, Object.t()} | {:error, any()}
-  def create(%{to: _, actor: actor, object: _} = params, opts \\ []) do
+  def create(%{to: _, actor: _actor, object: _} = params, opts \\ []) do
     with nil <- Object.normalize(params[:additional]["id"], false),
          create_data <-
            (incoming_create_data(params, opts) || make_create_data(params))
@@ -43,7 +43,7 @@ defmodule ActivityPub do
   end
 
   @doc "Create an Object that is also an Activity (i.e. do not wrap in a Create activity) "
-  def create_intransitive(%{to: _, actor: actor, object: _} = params, opts \\ []) do
+  def create_intransitive(%{to: _, actor: _actor, object: _} = params, opts \\ []) do
     with nil <- Object.normalize(params[:additional]["id"], false),
          create_data <- make_intransitive_data(params) |> debug("made_intransitive_data"),
          {:ok, activity} <- do_create(params, create_data, opts) do
@@ -1134,7 +1134,7 @@ defmodule ActivityPub do
   end
 
   def delete(
-        %{data: %{"id" => id, "actor" => actor} = data} = object,
+        %{data: %{"id" => _id, "actor" => actor} = data} = object,
         is_local?,
         opts
       ) do
@@ -1293,7 +1293,7 @@ defmodule ActivityPub do
   end
 
   defp make_like_data(
-         %{data: %{"id" => actor_ap_id}} = actor,
+         %{data: %{"id" => actor_ap_id}},
          %{data: %{"id" => id}} = object,
          activity_id
        ) do
@@ -1333,7 +1333,7 @@ defmodule ActivityPub do
 
   # a `Like` stored as received has a `context` only if its author sent one
   defp make_unlike_data(
-         %{data: %{"id" => ap_id}} = actor,
+         %{data: %{"id" => ap_id}},
          %{data: %{} = like_data} = activity,
          activity_id
        ) do

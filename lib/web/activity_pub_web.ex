@@ -18,7 +18,6 @@ defmodule ActivityPub.Web do
   """
 
   import Untangle
-  alias ActivityPub.Config
 
   def controller do
     quote do

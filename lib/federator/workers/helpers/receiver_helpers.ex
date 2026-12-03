@@ -47,6 +47,7 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
 
   """
 
+  require Untangle
   import ActivityPub.Config
   alias ActivityPub.Federator.Fetcher
   alias ActivityPub.Federator.Forwarder
@@ -55,8 +56,6 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
   alias ActivityPub.Safety.IntegrityProofs
   alias ActivityPub.Safety.LinkedDataSignatures
 
-  import Untangle
-
   @doc """
   Handles incoming AP doc jobs for all receiver queues.
 
@@ -64,7 +63,7 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
   `:mentions`, `:follows`, `:verified`, `:unverified`, etc.
   """
   def perform(
-        %Oban.Job{args: %{"op" => op, "params" => params, "repo" => repo} = args} = job,
+        %Oban.Job{args: %{"op" => op, "params" => params, "repo" => repo} = args},
         _type
       )
       when op in ["incoming_ap_doc", "incoming_ap_doc_mentions", "incoming_ap_doc_follows"] do

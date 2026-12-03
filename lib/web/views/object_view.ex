@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 defmodule ActivityPub.Web.ObjectView do
   use ActivityPub.Web, :view
-  import Untangle
   use Arrows
   alias ActivityPub.Utils
   alias ActivityPub.Federator.Transformer

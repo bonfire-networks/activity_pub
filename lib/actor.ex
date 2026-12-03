@@ -5,7 +5,6 @@ defmodule ActivityPub.Actor do
   See [4. Actors](https://www.w3.org/TR/activitypub/#actors) in the
   ActivityPub specification for more information on Actors.
   """
-  require Ecto.Query
   import ActivityPub.Utils
   use Arrows
   import Untangle
@@ -21,8 +20,6 @@ defmodule ActivityPub.Actor do
   alias ActivityPub.Federator.WebFinger
   alias ActivityPub.Object
   alias ActivityPub.Utils
-
-  require Logger
 
   @typedoc """
   Your app's internal ID for an `Actor`.
@@ -709,7 +706,7 @@ defmodule ActivityPub.Actor do
     end
   end
 
-  defp do_maybe_create_or_update_actor_from_object(%{data: %{"type" => type}} = actor, opts)
+  defp do_maybe_create_or_update_actor_from_object(%{data: %{"type" => type}} = actor, _opts)
        when is_in(type, :supported_actor_types) do
     debug("create actor from AP Object")
 
@@ -1008,7 +1005,7 @@ defmodule ActivityPub.Actor do
       {:ok, del} ->
         {:ok, del}
 
-      {:no_update, del} ->
+      {:no_update, _del} ->
         error("Could not update the actor")
 
       e ->

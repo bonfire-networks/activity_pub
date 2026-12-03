@@ -1,6 +1,4 @@
 defmodule ActivityPub.Federator.HTTP.Connection do
-  import Untangle
-
   @moduledoc """
   Specifies connection options for HTTP requests
   """

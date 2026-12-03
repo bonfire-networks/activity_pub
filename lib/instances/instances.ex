@@ -272,7 +272,7 @@ defmodule ActivityPub.Instances do
                 "http://nodeinfo.diaspora.software/ns/schema/2.0"
               ]
             end)},
-         {:ok, %Tesla.Env{body: data, headers: headers}} <-
+         {:ok, %Tesla.Env{body: data, headers: _headers}} <-
            HTTP.get(href, [{"accept", "application/json"}], http_opts),
          #  _ <- ActivityPub.Safety.HTTP.Signatures.maybe_cache_accept_signature(href, headers),
          {:length, true} <- {:length, String.length(data) < 50_000},

@@ -3,7 +3,6 @@ defmodule ActivityPub.Utils do
   Misc functions used for federation
   """
   alias ActivityPub.Config
-  import ActivityPub.Config
   # alias ActivityPub.Actor
   # alias ActivityPub.Object
   alias ActivityPub.Federator.Adapter
@@ -314,7 +313,7 @@ defmodule ActivityPub.Utils do
   def any_in_collections?(%{"id" => id}, id), do: true
   def any_in_collections?(%{"id" => id}, %{"id" => id}), do: true
 
-  def any_in_collections?(item, collection) do
+  def any_in_collections?(_item, _collection) do
     # debug(item, "Item not matched")
     # err(collection, "Collection not matched")
     false
@@ -996,7 +995,7 @@ defmodule ActivityPub.Utils do
   def request_ip(%{remote_ip: remote_ip}), do: request_ip(remote_ip)
 
   def request_ip(remote_ip) do
-    with {:error, e} <- :inet_parse.ntoa(remote_ip) do
+    with {:error, _e} <- :inet_parse.ntoa(remote_ip) do
       nil
     else
       ip ->

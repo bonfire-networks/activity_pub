@@ -568,7 +568,7 @@ defmodule ActivityPub.Object do
   # TODO: an instance's MRF policies apply to `data` only, so what is served and relayed is the author's original even when a policy rewrote it (eg. a keyword replaced, media stripped). Make it configurable for a document a policy changed: keep no original (serve and relay the filtered copy, unsigned), or keep it but relay only its id, so receivers fetch it from its origin (`Transformer.original_object/1`)
   # A received document whose own proof or LD signature held is stored as it arrived (`data_received`), so it still verifies when relayed, forwarded or served, with only what normalisation changed in `data`. An object covered only by its activity's proof has none of its own, so keeps no original: it is relayed inside its activity's.
   defp keep_received(
-         %{data: %{"id" => id} = normalised, authenticated: authenticated} = attrs,
+         %{data: %{"id" => id}, authenticated: authenticated} = attrs,
          opts
        )
        when authenticated in [:integrity_proof, :ld_signature] do

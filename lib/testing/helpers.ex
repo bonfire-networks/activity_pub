@@ -6,7 +6,6 @@ defmodule ActivityPub.Test.Helpers do
   use Arrows
   import Untangle
   import Ecto.Query
-  import ActivityPub.Utils
 
   @mod_path __DIR__
   def test_path, do: Path.expand("../../test/", @mod_path)
@@ -86,7 +85,7 @@ defmodule ActivityPub.Test.Helpers do
     end
   end
 
-  def user_by_ap_id(%{user: %{} = user, actor: actor} = map), do: user |> Map.put(:actor, actor)
+  def user_by_ap_id(%{user: %{} = user, actor: actor}), do: user |> Map.put(:actor, actor)
 
   def user_by_ap_id(id) when is_binary(id) do
     if ActivityPub.Federator.Adapter.adapter() == Bonfire.Federate.ActivityPub.Adapter do

@@ -632,7 +632,6 @@ defmodule ActivityPub.Federator.APPublisher do
 
   defp addressed_recipients(data) do
     ap_base_url = Utils.ap_base_url()
-    public_uris = ActivityPub.Config.public_uris()
 
     [
       Map.get(data, "to", nil),

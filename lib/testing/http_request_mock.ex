@@ -13,8 +13,6 @@ defmodule ActivityPub.Test.HttpRequestMock do
   @sample_object "{\"actor\": \"https://mocked.local/users/karen\", \"id\": \"https://mocked.local/2\", \"to\": \"#{ActivityPub.Config.public_uri()}\"}"
 
   def request(env) do
-    require Phoenix.ConnTest
-
     debug(env, "Attempting mock request")
 
     case env do

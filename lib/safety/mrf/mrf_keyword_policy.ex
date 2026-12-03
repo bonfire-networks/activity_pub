@@ -8,7 +8,6 @@ defmodule ActivityPub.MRF.KeywordPolicy do
   import ActivityPub.Config
   alias ActivityPub.Object
   alias ActivityPub.MRF.KeywordMatcher
-  import Untangle
 
   @moduledoc "Reject or Word-Replace messages with a keyword or regex"
 

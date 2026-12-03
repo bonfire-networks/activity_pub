@@ -993,7 +993,7 @@ defmodule ActivityPub.Federator.Fetcher do
         # cache_fetch_error(id)
         error(e)
 
-      {:ok, %{status: code} = ret} ->
+      {:ok, %{status: _code} = ret} ->
         cache_fetch_error(id)
         error(ret, "ActivityPub remote replied with unexpected HTTP code")
         {:error, maybe_error_body(ret) || :network_error}

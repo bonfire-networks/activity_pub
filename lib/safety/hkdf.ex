@@ -121,7 +121,7 @@ defmodule ActivityPub.Safety.HKDF do
       end)
       |> Enum.reduce("", &Kernel.<>(&2, &1))
 
-    <<output::unit(8)-size(len), _::binary>> = full
+    <<output::unit(8)-size(^len), _::binary>> = full
     <<output::unit(8)-size(len)>>
   end
 

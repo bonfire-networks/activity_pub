@@ -22,7 +22,9 @@ defmodule ActivityPub.Web do
 
   def controller do
     quote do
-      use Phoenix.Controller, namespace: ActivityPub.Web
+      use Phoenix.Controller,
+        formats: [html: "View", json: "View"],
+        layouts: [html: ActivityPub.Web.LayoutView]
 
       import Plug.Conn
       alias ActivityPub.Web.Router.Helpers, as: Routes

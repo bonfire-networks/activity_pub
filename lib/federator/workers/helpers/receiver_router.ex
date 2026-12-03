@@ -97,7 +97,7 @@ defmodule ActivityPub.Federator.Worker.ReceiverRouter do
     base_url_length = String.length(base_url)
 
     Enum.any?(tags, fn
-      %{"type" => "Mention", "href" => <<^base_url::binary-size(base_url_length), _rest::binary>>} ->
+      %{"type" => "Mention", "href" => <<^base_url::binary-size(^base_url_length), _rest::binary>>} ->
         true
 
       _ ->
@@ -154,7 +154,7 @@ defmodule ActivityPub.Federator.Worker.ReceiverRouter do
     else
       # Otherwise, check if looks like a DM / private activity where at least one recipient is local
       Enum.any?(recipients, fn
-        <<^base_url::binary-size(base_url_length), _rest::binary>> -> true
+        <<^base_url::binary-size(^base_url_length), _rest::binary>> -> true
         _ -> false
       end)
     end

@@ -374,6 +374,19 @@ defmodule ActivityPub.Instances do
     end
   end
 
+  defp discover_service_actor(host, opts) when is_binary(host) do
+    # Parse host string to URI for proper URL construction
+    uri =
+      if host =~ ~r/^http/i do
+        URI.parse(host)
+      else
+        scheme = if String.starts_with?(host, "localhost"), do: "http", else: "https"
+        URI.parse("#{scheme}://#{host}")
+      end
+
+    discover_service_actor(uri, opts)
+  end
+
   defp discover_service_actor_via_nodeinfo(uri, host, opts) do
     service_actor = Instance.get_service_actor_uri(host)
     cached_format = SignaturesAdapter.get_signature_format(host)
@@ -392,19 +405,6 @@ defmodule ActivityPub.Instances do
         "#{host} — after nodeinfo: cached_format=#{inspect(SignaturesAdapter.get_signature_format(host))}"
       )
     end
-  end
-
-  defp discover_service_actor(host, opts) when is_binary(host) do
-    # Parse host string to URI for proper URL construction
-    uri =
-      if host =~ ~r/^http/i do
-        URI.parse(host)
-      else
-        scheme = if String.starts_with?(host, "localhost"), do: "http", else: "https"
-        URI.parse("#{scheme}://#{host}")
-      end
-
-    discover_service_actor(uri, opts)
   end
 
   # Step 2: Determine signature format from what we know about the host.

@@ -76,6 +76,23 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
     |> Untangle.debug("result of handling incoming AP activity")
   end
 
+  def perform(
+        %Oban.Job{
+          args: %{
+            "op" => "incoming_unverified_ap_doc",
+            "params" => params,
+            "headers" => headers,
+            "repo" => repo
+          }
+        },
+        _type
+      ) do
+    ActivityPub.Federator.Adapter.set_multi_tenant_context(repo)
+    Logger.metadata(action: "incoming_unverified_ap_doc", ap_type: params["type"])
+    Untangle.debug("Handling incoming AP activity with no verified signature")
+    maybe_process_unsigned(headers, params)
+  end
+
   # Every delivery we accept goes on with the document as it reached us (`data_received:`), so it can be relayed unchanged (a group's Announce of it): whatever the handling normalises, this stays as the author sent it.
   # A reply in one of our users' threads is then forwarded to their followers (`Forwarder`). Whom it goes to is asked before handling it, since a `Delete` takes away the reply it is found through.
   defp handle_received(params, opts) do
@@ -138,23 +155,6 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
     do: [authenticated: :http_signature, signed_by: signer]
 
   defp signed_by_http_signature(_), do: []
-
-  def perform(
-        %Oban.Job{
-          args: %{
-            "op" => "incoming_unverified_ap_doc",
-            "params" => params,
-            "headers" => headers,
-            "repo" => repo
-          }
-        },
-        _type
-      ) do
-    ActivityPub.Federator.Adapter.set_multi_tenant_context(repo)
-    Logger.metadata(action: "incoming_unverified_ap_doc", ap_type: params["type"])
-    Untangle.debug("Handling incoming AP activity with no verified signature")
-    maybe_process_unsigned(headers, params)
-  end
 
   @doc """
   Handles unsigned or unverified incoming AP docs.

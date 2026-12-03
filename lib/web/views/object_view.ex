@@ -36,9 +36,6 @@ defmodule ActivityPub.Web.ObjectView do
 
   @group_outbox_limit 50
 
-  @doc false
-  def group_outbox_limit, do: @group_outbox_limit
-
   # A GROUP's outbox is served as ONE capped collection with its items inline, newest first.
   #
   # Lemmy backfills a community by reading `orderedItems` from the top-level document and never follows pages; it also requires every item to be an `Announce`. Given anything else it backfills NOTHING rather than degrading, which is why our captures of real communities each hold exactly 50 items in a single unpaged collection.
@@ -54,20 +51,6 @@ defmodule ActivityPub.Web.ObjectView do
   def render("outbox.json", %{actor: actor}) do
     outbox_collection(actor, [])
     |> Map.merge(Utils.make_json_ld_header(:object))
-  end
-
-  # embed each activity's object from cache (resolved in one batched list_cached), not a SQL join
-  defp outbox_collection(actor, opts) do
-    Collections.collection(
-      "#{actor.ap_id}/outbox",
-      [
-        fetch: fn page, limit ->
-          Object.get_outbox_for_actor(actor, page, load_object: :cache, limit: limit)
-          |> render_objects()
-        end,
-        count: fn -> Object.count_outbox_for_actor(actor) end
-      ] ++ opts
-    )
   end
 
   # only for testing purposes
@@ -109,9 +92,6 @@ defmodule ActivityPub.Web.ObjectView do
     )
     |> Map.merge(Utils.make_json_ld_header(:object))
   end
-
-  defp render_objects(objects),
-    do: Enum.map(objects, fn object -> render("object.json", %{object: object}) end)
 
   # MLS-over-ActivityPub `mls:messages`: the actor's inbox filtered to MLS activity/object types, so an
   # E2EE client can skip scanning the whole inbox. Owner-only (auth enforced in the controller).
@@ -155,6 +135,26 @@ defmodule ActivityPub.Web.ObjectView do
     )
     |> Map.merge(Utils.make_json_ld_header(:object))
   end
+
+  @doc false
+  def group_outbox_limit, do: @group_outbox_limit
+
+  # embed each activity's object from cache (resolved in one batched list_cached), not a SQL join
+  defp outbox_collection(actor, opts) do
+    Collections.collection(
+      "#{actor.ap_id}/outbox",
+      [
+        fetch: fn page, limit ->
+          Object.get_outbox_for_actor(actor, page, load_object: :cache, limit: limit)
+          |> render_objects()
+        end,
+        count: fn -> Object.count_outbox_for_actor(actor) end
+      ] ++ opts
+    )
+  end
+
+  defp render_objects(objects),
+    do: Enum.map(objects, fn object -> render("object.json", %{object: object}) end)
 
   defp items_listed?(collection, requester) do
     case ActivityPub.Utils.parse_collection_ap_id(collection.data["id"]) do

@@ -97,7 +97,10 @@ defmodule ActivityPub.Federator.Worker.ReceiverRouter do
     base_url_length = String.length(base_url)
 
     Enum.any?(tags, fn
-      %{"type" => "Mention", "href" => <<^base_url::binary-size(^base_url_length), _rest::binary>>} ->
+      %{
+        "type" => "Mention",
+        "href" => <<^base_url::binary-size(^base_url_length), _rest::binary>>
+      } ->
         true
 
       _ ->

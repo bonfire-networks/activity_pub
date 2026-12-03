@@ -78,17 +78,6 @@ defmodule ActivityPub.Federator.WebFinger do
     end
   end
 
-  # FEP-d556: our own URL names the instance, so it is answered with the actor that signs for it, as `finger_host/2` asks other servers. Any other URL is an actor's id
-  defp instance_or_actor(url) do
-    if String.trim_trailing(url, "/") == String.trim_trailing(ActivityPub.Web.base_url(), "/"),
-      do: Utils.service_actor(),
-      else: Actor.get_cached(ap_id: url)
-  end
-
-  # percent-encodes all but the unreserved and sub-delims characters RFC 7565 allows as is (so `anne.o'neill+notes` stays the same, while `ελπίδα` becomes `%CE%B5…`)
-  defp acct_userpart(name),
-    do: URI.encode(name, &(URI.char_unreserved?(&1) or &1 in ~c"!$&'()*+,;="))
-
   def output(resource) do
     # the username is anchored so only an exact one matches, since a partial match would serve another user (e.g. `jos` for `josé`). It may have a type prefix (`&` for groups, `+` for topics, or `!` as the threadiverse names a community). Any host is accepted, as before, since a handle's domain can differ from the instance's.
     # the userpart arrives percent-encoded from software following RFC 7565, raw from others
@@ -105,6 +94,17 @@ defmodule ActivityPub.Federator.WebFinger do
         {:error, "Could not find such a user"}
     end
   end
+
+  # FEP-d556: our own URL names the instance, so it is answered with the actor that signs for it, as `finger_host/2` asks other servers. Any other URL is an actor's id
+  defp instance_or_actor(url) do
+    if String.trim_trailing(url, "/") == String.trim_trailing(ActivityPub.Web.base_url(), "/"),
+      do: Utils.service_actor(),
+      else: Actor.get_cached(ap_id: url)
+  end
+
+  # percent-encodes all but the unreserved and sub-delims characters RFC 7565 allows as is (so `anne.o'neill+notes` stays the same, while `ελπίδα` becomes `%CE%B5…`)
+  defp acct_userpart(name),
+    do: URI.encode(name, &(URI.char_unreserved?(&1) or &1 in ~c"!$&'()*+,;="))
 
   defp gather_links(%{data: %{"id" => id}}), do: gather_links(id)
   defp gather_links(%{"id" => id}), do: gather_links(id)

@@ -290,6 +290,33 @@ defmodule ActivityPub.Federator.Fetcher do
 
   def fetch_fresh_object_from_id(%{"id" => id}, opts), do: fetch_fresh_object_from_id(id, opts)
 
+  def fetch_fresh_object_from_id(id, opts) when is_binary(id) do
+    opts = opts |> Keyword.put(:triggered_by, "fetch_fresh_object_from_id")
+    base_url = ActivityPub.Web.base_url()
+
+    with true <- String.starts_with?(id, "http"),
+         false <- String.starts_with?(id, base_url),
+         {:ok, data} <- fetch_remote_object_from_id(id, opts) |> debug("fetched"),
+         {:ok, object} <-
+           store_fetched(data, Keyword.put(opts, :already_fetched, id))
+           |> debug("fetch_fresh_object_from_id -> stored") do
+      {:ok, object}
+    else
+      true ->
+        maybe_get_local(id)
+
+      {:reject, e} ->
+        error(:reject, e)
+        {:reject, e}
+
+      {:error, e} ->
+        {:error, e}
+
+      other ->
+        error(other)
+    end
+  end
+
   # What a fresh fetch got, stored. An object we already hold is replaced by the same rule as any copy that arrives again (`ActivityPub.Safety.replaces?/3`), the origin's copy being vouched for (`fetched`): so it wins unless provably older, and an identical one only changes the mark. Before this, the held copy was returned and the fetched one dropped. An actor is re-handled anyway (`cached_or_handle_incoming/2`), and an activity we hold is left as it is: it does not change.
   # deleted at its origin: deleted here too, as if its owner's `Delete` had arrived (the fetch from its origin vouches for it), so the adapter removes what it made of it
   defp store_fetched(%{"id" => id, "type" => "Tombstone"} = data, opts) when is_binary(id) do
@@ -346,33 +373,6 @@ defmodule ActivityPub.Federator.Fetcher do
   end
 
   defp keep_stored_edit_history(incoming, _stored_data), do: incoming
-
-  def fetch_fresh_object_from_id(id, opts) when is_binary(id) do
-    opts = opts |> Keyword.put(:triggered_by, "fetch_fresh_object_from_id")
-    base_url = ActivityPub.Web.base_url()
-
-    with true <- String.starts_with?(id, "http"),
-         false <- String.starts_with?(id, base_url),
-         {:ok, data} <- fetch_remote_object_from_id(id, opts) |> debug("fetched"),
-         {:ok, object} <-
-           store_fetched(data, Keyword.put(opts, :already_fetched, id))
-           |> debug("fetch_fresh_object_from_id -> stored") do
-      {:ok, object}
-    else
-      true ->
-        maybe_get_local(id)
-
-      {:reject, e} ->
-        error(:reject, e)
-        {:reject, e}
-
-      {:error, e} ->
-        {:error, e}
-
-      other ->
-        error(other)
-    end
-  end
 
   defp maybe_get_local(id) when is_binary(id) do
     warn(id, "seems we're trying to fetch a local object...")

@@ -95,6 +95,32 @@ defmodule ActivityPub.Federator.Transformer do
      |> maybe_add_json_ld_header(:object, opts)}
   end
 
+  def prepare_outgoing(%{"object" => _object} = data, opts) do
+    {:ok, prepare_outgoing_with_object(data, opts)}
+  end
+
+  # hack for mastodon accept and reject type activity formats
+  def prepare_outgoing(%{"type" => type} = data, opts) do
+    data =
+      data
+      |> maybe_add_json_ld_header(type || :object, opts)
+
+    # |> Map.delete("bto")
+    # |> Map.delete("bcc")
+
+    {:ok, data}
+  end
+
+  def prepare_outgoing(%Object{object: %Object{} = object} = activity, opts) do
+    activity.data
+    |> Map.put("object", prepare_outgoing_object(object))
+    |> prepare_outgoing(opts)
+  end
+
+  def prepare_outgoing(%Object{} = activity, opts) do
+    prepare_outgoing(activity.data, opts)
+  end
+
   @doc """
   The FEP-1b12 serialisation of a group's `Announce`, or nil when there is none to build.
 
@@ -201,10 +227,6 @@ defmodule ActivityPub.Federator.Transformer do
 
   defp with_received_create(prepared, _stored), do: prepared
 
-  def prepare_outgoing(%{"object" => _object} = data, opts) do
-    {:ok, prepare_outgoing_with_object(data, opts)}
-  end
-
   # the activity with its `object` normalised (an id becomes the stored object), and the JSON-LD header of the object's type
   defp prepare_outgoing_with_object(%{"object" => object} = data, opts) do
     data
@@ -225,28 +247,6 @@ defmodule ActivityPub.Federator.Transformer do
     |> Enum.any?(fn ap_id ->
       match?({:ok, %{data: %{"type" => "Group"}}}, Actor.get_cached(ap_id: ap_id))
     end)
-  end
-
-  # hack for mastodon accept and reject type activity formats
-  def prepare_outgoing(%{"type" => type} = data, opts) do
-    data =
-      data
-      |> maybe_add_json_ld_header(type || :object, opts)
-
-    # |> Map.delete("bto")
-    # |> Map.delete("bcc")
-
-    {:ok, data}
-  end
-
-  def prepare_outgoing(%Object{object: %Object{} = object} = activity, opts) do
-    activity.data
-    |> Map.put("object", prepare_outgoing_object(object))
-    |> prepare_outgoing(opts)
-  end
-
-  def prepare_outgoing(%Object{} = activity, opts) do
-    prepare_outgoing(activity.data, opts)
   end
 
   defp maybe_type(%{"type" => type}) when is_binary(type) do
@@ -282,10 +282,6 @@ defmodule ActivityPub.Federator.Transformer do
     # |> debug
   end
 
-  #  TODO: can we do this only for outgoing objects that are being sent to Mastodon instances?
-  defp rewrite_answer_to_note(%{"type" => "Answer"} = data), do: Map.put(data, "type", "Note")
-  defp rewrite_answer_to_note(data), do: data
-
   defp prepare_outgoing_object(object) do
     case Object.normalize(object, false) do
       %Object{} = object ->
@@ -308,6 +304,10 @@ defmodule ActivityPub.Federator.Transformer do
         end
     end
   end
+
+  #  TODO: can we do this only for outgoing objects that are being sent to Mastodon instances?
+  defp rewrite_answer_to_note(%{"type" => "Answer"} = data), do: Map.put(data, "type", "Note")
+  defp rewrite_answer_to_note(data), do: data
 
   # Helper function to invalidate cache of the object being replied to
   def maybe_invalidate_reply_to_cache(%{"inReplyTo" => in_reply_to})

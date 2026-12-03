@@ -36,6 +36,16 @@ defmodule ActivityPub.Web.ActorView do
     |> debug
   end
 
+  def render("following.json", %{actor: actor} = params) do
+    follow_collection(actor, "following", params[:page])
+    |> Map.merge(Utils.make_json_ld_header(:actor))
+  end
+
+  def render("followers.json", %{actor: actor} = params) do
+    follow_collection(actor, "followers", params[:page])
+    |> Map.merge(Utils.make_json_ld_header(:actor))
+  end
+
   # FEP-844e: Capability discovery via generator/implements properties
   defp maybe_put_generator(data) do
     implements = Config.get(:implements, [])
@@ -68,16 +78,6 @@ defmodule ActivityPub.Web.ActorView do
     else
       data
     end
-  end
-
-  def render("following.json", %{actor: actor} = params) do
-    follow_collection(actor, "following", params[:page])
-    |> Map.merge(Utils.make_json_ld_header(:actor))
-  end
-
-  def render("followers.json", %{actor: actor} = params) do
-    follow_collection(actor, "followers", params[:page])
-    |> Map.merge(Utils.make_json_ld_header(:actor))
   end
 
   #  TODO: load based on current_actor so we can show non-public ones

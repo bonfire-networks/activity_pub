@@ -476,6 +476,17 @@ defmodule ActivityPub.Web.ActivityPubController do
     end
   end
 
+  def maybe_inbox(conn, params) do
+    if Config.env() != :prod and Config.federating?() do
+      conn
+      |> put_resp_content_type("application/activity+json")
+      |> put_view(ObjectView)
+      |> render("inbox.json", %{inbox: :shared_inbox, page: page_number(params["page"])})
+    else
+      Utils.error_json(conn, "this API path only accepts POST requests", 403)
+    end
+  end
+
   # MLS-over-ActivityPub `mls:messages`: the actor's received MLS activities, so an E2EE client can skip
   # scanning the inbox. Owner-only (like the inbox), since the envelope metadata is private even though
   # payloads are encrypted.
@@ -497,17 +508,6 @@ defmodule ActivityPub.Web.ActivityPubController do
           "this endpoint only accepts authenticated GET requests by the owner",
           403
         )
-    end
-  end
-
-  def maybe_inbox(conn, params) do
-    if Config.env() != :prod and Config.federating?() do
-      conn
-      |> put_resp_content_type("application/activity+json")
-      |> put_view(ObjectView)
-      |> render("inbox.json", %{inbox: :shared_inbox, page: page_number(params["page"])})
-    else
-      Utils.error_json(conn, "this API path only accepts POST requests", 403)
     end
   end
 

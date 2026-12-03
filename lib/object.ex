@@ -1373,6 +1373,8 @@ defmodule ActivityPub.Object do
     |> do_list_page(page, opts)
   end
 
+  def get_inbox_for_actor(_, _page, _opts), do: []
+
   defp inbox_query(ap_id, opts) do
     from(object in Object,
       where: object.is_object != true,
@@ -1383,8 +1385,6 @@ defmodule ActivityPub.Object do
     |> maybe_filter_types(opts[:activity_types], opts[:object_types])
     |> maybe_published_filter(opts)
   end
-
-  def get_inbox_for_actor(_, _page, _opts), do: []
 
   @doc """
   An actor's `mls:messages` collection (per the MLS-over-ActivityPub spec): their inbox filtered to

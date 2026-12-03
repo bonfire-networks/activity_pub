@@ -90,13 +90,13 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
             "headers" => headers,
             "repo" => repo
           }
-        },
+        } = job,
         _type
       ) do
     ActivityPub.Federator.Adapter.set_multi_tenant_context(repo)
     Logger.metadata(action: "incoming_unverified_ap_doc", ap_type: params["type"])
     Untangle.debug("Handling incoming AP activity with no verified signature")
-    maybe_process_unsigned(headers, params)
+    maybe_process_unsigned(headers, params, job)
   end
 
   # Every delivery we accept goes on with the document as it reached us (`data_received:`), so it can be relayed unchanged (a group's Announce of it): whatever the handling normalises, this stays as the author sent it.

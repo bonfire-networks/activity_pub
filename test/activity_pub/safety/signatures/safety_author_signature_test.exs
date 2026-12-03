@@ -65,4 +65,13 @@ defmodule ActivityPub.Safety.AuthorSignatureTest do
 
     refute Safety.author_signature(ld_sign(shared, alice)) == {:ok, :ld_signature}
   end
+
+  # `sensitive` isn't in @context, so the signature isn't over it
+  test "an LD signature by the author that isn't over all of the document is not the author's, and not broken",
+       %{alice: alice} do
+    partial = alice |> note() |> ld_sign(alice) |> Map.put("sensitive", true)
+
+    assert {:error, :partially_unsigned} = result = Safety.author_signature(partial)
+    refute Safety.broken_signature?(result)
+  end
 end

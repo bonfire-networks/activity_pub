@@ -28,13 +28,30 @@ defmodule ActivityPub.Safety.LinkedDataSignatures do
   @doc """
   Verify a Linked Data Signature on an activity.
 
-  Returns `{:ok, creator_ap_id}` if the signature is valid,
-  or `{:error, reason}` if verification fails.
+  Returns `{:ok, creator_ap_id}` if the signature is valid and over all of `json`. Returns `{:error, :partially_unsigned}` if it is valid but `json` has keys no term definition covers, which the signature isn't over (`verify_document/1` gives the part it is over), and `{:error, reason}` if verification fails.
 
   With `config :activity_pub, :incoming_signatures, ld_signatures: :ignore` (the default) an LD signature is handled as absent: `{:error, :no_signature}`.
   """
   @spec verify(map()) :: {:ok, String.t()} | {:error, term()}
-  def verify(json) when is_map(json) do
+  def verify(json) do
+    case check(json) do
+      {:ok, creator_ap_id, []} -> {:ok, creator_ap_id}
+      {:ok, _creator_ap_id, [_ | _]} -> {:error, :partially_unsigned}
+      error -> error
+    end
+  end
+
+  @doc """
+  Verify a Linked Data Signature on an activity, as `verify/1` does, and return what it is over: `{:ok, creator_ap_id, signed}`, where `signed` is `json` without the keys no term definition covers (the signature isn't over them). Act on `signed`, not on `json`.
+  """
+  @spec verify_document(map()) :: {:ok, String.t(), map()} | {:error, term()}
+  def verify_document(json) do
+    with {:ok, creator_ap_id, unsigned} <- check(json),
+         do: {:ok, creator_ap_id, without_unsigned(json, unsigned)}
+  end
+
+  # `{:ok, creator_ap_id, unsigned}`, where `unsigned` has the paths in `json` of the keys the signature isn't over
+  defp check(json) when is_map(json) do
     cond do
       not enabled?() -> {:error, :no_signature}
       contains_forbidden_keywords?(json) -> {:error, :forbidden_jsonld_keyword}
@@ -42,7 +59,7 @@ defmodule ActivityPub.Safety.LinkedDataSignatures do
     end
   end
 
-  def verify(_), do: {:error, :no_signature}
+  defp check(_), do: {:error, :no_signature}
 
   defp do_verify(%{"signature" => %{"type" => @signature_type} = signature} = json) do
     creator_uri = signature["creator"]
@@ -58,8 +75,8 @@ defmodule ActivityPub.Safety.LinkedDataSignatures do
          {:ok, public_key} <- Keys.public_key_decode(public_key_pem),
          {:ok, decoded_sig} <- decode_signature(signature_value),
          true <- :public_key.verify(to_be_verified, :sha256, decoded_sig, public_key) do
-      info("Linked Data Signature verified for #{creator_ap_id}")
-      {:ok, creator_ap_id}
+      debug(creator_ap_id, "Linked Data Signature verified")
+      {:ok, creator_ap_id, document.unsigned}
     else
       false ->
         {:error, :invalid_signature}
@@ -122,6 +139,16 @@ defmodule ActivityPub.Safety.LinkedDataSignatures do
     json
     |> Map.delete("signature")
     |> Canonicalizer.document()
+  end
+
+  # The document without its keys that no term definition covers, each taken out where it is: they aren't in the signed RDF, so the signature says nothing about them. Taking out keys of objects doesn't move the items of any list, so the paths stay right.
+  defp without_unsigned(json, []), do: json
+
+  defp without_unsigned(json, paths) do
+    Enum.reduce(paths, json, fn path, json ->
+      {_, json} = pop_in(json, Enum.map(path, &if(is_integer(&1), do: Access.at(&1), else: &1)))
+      json
+    end)
   end
 
   # What is acted on is the JSON's top-level node, so the signature only stands for it when it is the root of the signed graph: every node in the graph is reached from it, and it is the `id` the JSON names. A node merely linked to it (e.g. another activity naming it as its object, via an alias of `@reverse` or `@included`) would be signed without the top-level node standing for it.

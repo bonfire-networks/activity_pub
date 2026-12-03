@@ -597,7 +597,7 @@ defmodule ActivityPub.Safety.IntegrityProofsTest do
 
     test "no proof is none" do
       assert IntegrityProofs.check(create_note("https://x.example/users/a"), origin: @our_origin) ==
-               :none
+               {:none, :no_proof}
     end
   end
 
@@ -627,8 +627,24 @@ defmodule ActivityPub.Safety.IntegrityProofsTest do
         |> put_in(["object", "id"], author.id <> "/objects/1")
         |> Map.update!("object", &sign(&1, author.key))
 
-      assert IntegrityProofs.check(document, origin: @our_origin) == :none,
+      assert IntegrityProofs.check(document, origin: @our_origin) ==
+               {:none, :object_by_someone_else},
              "the object stands on its own proof; it does not authenticate the activity of someone else"
+    end
+
+    test "is none, saying why, when the envelope adds to the object or names no actor" do
+      signer = new_actor()
+      document = signed_on_object(signer)
+
+      for {envelope, reason} <- [
+            {Map.put(document, "to", ["https://elsewhere.example/users/z"]),
+             :envelope_adds_to_object},
+            {Map.put(document, "id", "https://elsewhere.example/activities/1"),
+             :envelope_adds_to_object},
+            {Map.delete(document, "actor"), :no_owner}
+          ] do
+        assert IntegrityProofs.check(envelope, origin: @our_origin) == {:none, reason}
+      end
     end
 
     test "is invalid when the object's proof does not hold" do
@@ -668,7 +684,7 @@ defmodule ActivityPub.Safety.IntegrityProofsTest do
         "object" => sign(create_note(other.id)["object"], other.key)
       }
 
-      assert IntegrityProofs.check(announce, origin: @our_origin) == :none
+      assert IntegrityProofs.check(announce, origin: @our_origin) == {:none, :no_proof}
     end
   end
 

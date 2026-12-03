@@ -6,11 +6,14 @@ defmodule ActivityPub.Federator.ProofAtReceiptTest do
 
     * with a valid HTTP signature, `partly_invalid:` `:accept` (the default, on the HTTP signature), `:refetch` (the origin's copy instead) or `:reject`
     * without one, once its origin serves nothing either, it is accepted anyway only with `invalid: :accept`, never with `unsigned: :accept`, which is for what nobody signed
+
+  Why is kept where an admin sees it (Federation Status): a refusal names the reason in the job's cancel message, and an activity accepted with something worth a look (a proof or signature that does not hold or cannot be checked, a signature over part of it only, accepted anyway by config) gets a `signature:` note on the job (`ActivityPub.Federator.Worker.note/3`). Plainly unsigned or fully signed, nothing is noted.
   """
   use ActivityPub.DataCase, async: false
 
   import ActivityPub.Factory
   import ActivityPub.Test.IntegrityProofHelpers
+  import ActivityPub.Test.LinkedDataSignatureHelpers
   import Tesla.Mock
 
   alias ActivityPub.Object
@@ -33,33 +36,52 @@ defmodule ActivityPub.Federator.ProofAtReceiptTest do
 
   # over its actor's verified HTTP signature, as the receiver worker gets it
   defp delivered(document) do
-    ReceiverHelpers.perform(
-      %Oban.Job{
-        args: %{
-          "op" => "incoming_ap_doc",
-          "params" => document,
-          "signed_by" => document["actor"],
-          "repo" => ActivityPub.Utils.repo()
-        }
+    run_job(
+      %{
+        "op" => "incoming_ap_doc",
+        "params" => document,
+        "signed_by" => document["actor"],
+        "repo" => ActivityPub.Utils.repo()
       },
       :verified
     )
   end
 
-  # with no HTTP signature that holds
-  defp delivered_unsigned(document) do
-    ReceiverHelpers.perform(
-      %Oban.Job{
-        args: %{
-          "op" => "incoming_unverified_ap_doc",
-          "params" => document,
-          "headers" => %{},
-          "repo" => ActivityPub.Utils.repo()
-        }
+  # with no HTTP signature that holds (`headers`: one by somebody else, e.g. a relay passing it on)
+  defp delivered_unsigned(document, headers \\ %{}) do
+    run_job(
+      %{
+        "op" => "incoming_unverified_ap_doc",
+        "params" => document,
+        "headers" => headers,
+        "repo" => ActivityPub.Utils.repo()
       },
       :unverified
     )
   end
+
+  # a job row, as Oban runs it, so what the handling notes on it can be read back (`signature_notes/0`)
+  defp run_job(args, type) do
+    {:ok, job} =
+      args
+      |> Oban.Job.new(worker: ActivityPub.Federator.Workers.ReceiverWorker)
+      |> ActivityPub.Utils.repo().insert()
+
+    send(self(), {:ran_job, job.id})
+    ReceiverHelpers.perform(job, type)
+  end
+
+  # what the last job run noted about the signatures of what it accepted
+  defp signature_notes do
+    assert_received {:ran_job, id}
+
+    case ActivityPub.Utils.repo().get!(Oban.Job, id).meta["notes"] do
+      nil -> nil
+      notes -> Enum.filter(notes, &String.starts_with?(&1, "signature: "))
+    end
+  end
+
+  defp cancelled_because({:cancel, message}), do: message
 
   defp stored(document) do
     case Object.get_cached(ap_id: document["id"]) do
@@ -94,6 +116,7 @@ defmodule ActivityPub.Federator.ProofAtReceiptTest do
       assert {:ok, _} = delivered(create)
 
       assert stored(create) == :integrity_proof
+      assert signature_notes() == nil, "a proof that holds is nothing to look at"
     end
 
     test "with no proof, it is the HTTP signature's", context do
@@ -101,6 +124,7 @@ defmodule ActivityPub.Federator.ProofAtReceiptTest do
       assert {:ok, _} = delivered(create)
 
       assert stored(create) == :http_signature
+      assert signature_notes() == nil, "plainly unsigned is nothing to look at"
     end
 
     test "a proof we cannot check counts as none", context do
@@ -109,6 +133,8 @@ defmodule ActivityPub.Federator.ProofAtReceiptTest do
       assert {:ok, _} = delivered(create)
 
       assert stored(create) == :http_signature
+      assert [note] = signature_notes()
+      assert note =~ "unverifiable"
     end
 
     test "a proof that fails is accepted on the HTTP signature by default", context do
@@ -117,6 +143,9 @@ defmodule ActivityPub.Federator.ProofAtReceiptTest do
       assert {:ok, _} = delivered(create)
 
       assert stored(create) == :http_signature
+      assert [note] = signature_notes()
+      assert note =~ "bad_signature"
+      assert note =~ "accepted_on_http_signature"
     end
 
     test "a proof that fails, with `partly_invalid: :refetch`, is not taken on the HTTP signature: nothing is stored when the origin serves nothing",
@@ -124,10 +153,9 @@ defmodule ActivityPub.Federator.ProofAtReceiptTest do
       origin_answers_404()
       create = broken_create(context)
 
-      with_partly_invalid(:refetch, fn ->
-        refute match?({:ok, _}, delivered(create))
-      end)
+      result = with_partly_invalid(:refetch, fn -> delivered(create) end)
 
+      assert cancelled_because(result) =~ "bad_signature"
       assert stored(create) == :not_stored
     end
 
@@ -135,12 +163,33 @@ defmodule ActivityPub.Federator.ProofAtReceiptTest do
       origin_answers_404()
       create = broken_create(context)
 
-      with_partly_invalid(:reject, fn ->
-        refute match?({:ok, _}, delivered(create))
-      end)
+      result = with_partly_invalid(:reject, fn -> delivered(create) end)
 
+      assert cancelled_because(result) =~ "bad_signature"
       assert stored(create) == :not_stored
     end
+
+    test "an LD signature over part of it only (a key its context doesn't define, added after signing) is noted",
+         context do
+      verify_ld_signatures!()
+      signer = rsa_signer!(context.actor_id <> "-ld")
+      create = signer |> ld_create() |> ld_sign(signer) |> put_in(["object", "sensitive"], true)
+
+      assert {:ok, _} = delivered(create)
+
+      assert [note] = signature_notes()
+      assert note =~ "partially_unsigned"
+    end
+  end
+
+  # the contexts Mastodon's LD signatures are made over, which don't define `sensitive`
+  defp ld_create(%{ap_id: actor_id}) do
+    actor_id
+    |> create_note()
+    |> Map.put("@context", [
+      "https://www.w3.org/ns/activitystreams",
+      "https://w3id.org/security/v1"
+    ])
   end
 
   describe "with no HTTP signature, and an origin that serves nothing" do
@@ -153,10 +202,9 @@ defmodule ActivityPub.Federator.ProofAtReceiptTest do
          context do
       create = broken_create(context)
 
-      with_incoming_signatures([unsigned: :accept], fn ->
-        refute match?({:ok, _}, delivered_unsigned(create))
-      end)
+      result = with_incoming_signatures([unsigned: :accept], fn -> delivered_unsigned(create) end)
 
+      assert cancelled_because(result) =~ "bad_signature"
       assert stored(create) == :not_stored
     end
 
@@ -168,6 +216,9 @@ defmodule ActivityPub.Federator.ProofAtReceiptTest do
       end)
 
       refute stored(create) == :not_stored
+      notes = signature_notes()
+      assert Enum.any?(notes, &(&1 =~ "bad_signature"))
+      assert Enum.any?(notes, &(&1 =~ "accepted_anyway")), inspect(notes)
     end
 
     test "a proof we cannot check counts as none, so `unsigned: :accept` accepts it anyway",
@@ -179,6 +230,21 @@ defmodule ActivityPub.Federator.ProofAtReceiptTest do
       end)
 
       refute stored(create) == :not_stored
+      notes = signature_notes()
+      assert Enum.any?(notes, &(&1 =~ "unverifiable"))
+      assert Enum.any?(notes, &(&1 =~ "accepted_anyway")), inspect(notes)
+    end
+
+    test "an LD signature over part of it only, passed on by somebody else, is noted", context do
+      verify_ld_signatures!()
+      signer = rsa_signer!(context.actor_id <> "-ld")
+      create = signer |> ld_create() |> ld_sign(signer) |> put_in(["object", "sensitive"], true)
+      relay = %{"signature" => ~s(keyId="https://relay.example/actor#main-key",signature="x")}
+
+      assert {:ok, _} = delivered_unsigned(create, relay)
+
+      assert [note] = signature_notes()
+      assert note =~ "partially_unsigned"
     end
 
     # FEP-8b32 allows the proof on the object alone, and then it stands for the Create around it: but only for an envelope that adds nothing to what was signed, or anyone could wrap someone's signed post in an envelope of their own, addressed as they please
@@ -208,7 +274,7 @@ defmodule ActivityPub.Federator.ProofAtReceiptTest do
           %{"to" => ["https://www.w3.org/ns/activitystreams#Public"]}
         end)
 
-      refute match?({:ok, _}, delivered_unsigned(create))
+      assert cancelled_because(delivered_unsigned(create)) =~ "envelope_adds_to_object"
       assert stored(create) == :not_stored
     end
 
@@ -241,6 +307,8 @@ defmodule ActivityPub.Federator.ProofAtReceiptTest do
       end)
 
       assert stored(create) == :unverified
+      assert [note] = signature_notes()
+      assert note =~ "accepted_anyway"
     end
 
     test "nothing signed it: with `unsigned: :accept`, an Update naming an object on another host than its actor is still refused",

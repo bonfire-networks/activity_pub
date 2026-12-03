@@ -11,6 +11,35 @@ defmodule ActivityPub.Federator.Worker do
     end
   end
 
+  @doc """
+  Adds a note to the job's `meta["notes"]`, which Federation Status shows with the job whatever its state: something an admin may want to look at though the job went on, e.g. an activity accepted with a signature over part of it only. Kept as `"kind: what"`, `what` inspected unless it is a string.
+
+  One UPDATE of the job's row. Does nothing without a job row (Oban's inline test mode, or a caller with no job).
+  """
+  def note(%Oban.Job{id: id}, kind, what) when is_integer(id) do
+    import Ecto.Query, only: [from: 2]
+
+    text = "#{kind}: #{if is_binary(what), do: what, else: inspect(what)}"
+
+    from(j in Oban.Job,
+      where: j.id == ^id,
+      update: [
+        set: [
+          meta:
+            fragment(
+              "jsonb_set(?, '{notes}', coalesce(? -> 'notes', '[]'::jsonb) || to_jsonb(?::text))",
+              j.meta,
+              j.meta,
+              ^text
+            )
+        ]
+      ]
+    )
+    |> ActivityPub.Utils.repo().update_all([])
+  end
+
+  def note(_no_job, _kind, _what), do: :ok
+
   defmacro __using__(opts) do
     caller_module = __CALLER__.module
     queue = Keyword.fetch!(opts, :queue)

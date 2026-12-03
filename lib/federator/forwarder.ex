@@ -42,7 +42,7 @@ defmodule ActivityPub.Federator.Forwarder do
   @doc """
   Queues `received`, exactly as it reached us, for each inbox of the `recipients/2` asked before handling it, signed as their signer: only when the handling accepted it (`result` is `{:ok, _}`), and its author's own proof or LD signature holds (`ActivityPub.Safety.vouched_by_signature/2`, which marks the stored activity when it does).
 
-  Each decision is told as a telemetry event, `[:activity_pub, :forwarder, :decided]`, with the number of inboxes (`%{inboxes: n}`) and, as metadata, the activity's `activity_id` and `activity_type` and the `decision`: `{:ok, %{inboxes: inboxes}}`, or `{:skip, reason}` (`:not_handled` when the handling refused it, `:unsigned`, `{:signature_does_not_hold, why}`), so what was forwarded, and why not, can be seen.
+  Each decision is told as a telemetry event, `[:activity_pub, :forwarder, :decided]`, with the number of inboxes (`%{inboxes: n}`) and, as metadata, the activity's `activity_id` and `activity_type` and the `decision`: `{:ok, %{inboxes: inboxes}}`, or `{:skip, reason}` (`:not_handled` when the handling refused it, `{:unsigned, why}`, `{:signature_does_not_hold, why}`), so what was forwarded, and why not, can be seen.
   """
   def maybe_forward(received, result, recipients) do
     decision = decision(result, recipients, received)
@@ -115,7 +115,7 @@ defmodule ActivityPub.Federator.Forwarder do
            else: Safety.author_signature(received)
          ) do
       {:ok, _authenticated} -> :ok
-      :none -> {:skip, :unsigned}
+      {:none, reason} -> {:skip, {:unsigned, reason}}
       other -> {:skip, {:signature_does_not_hold, other}}
     end
   end

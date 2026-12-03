@@ -33,6 +33,10 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
   invalid, handled as `ActivityPub.Safety.partly_invalid/0` says: accepted on the
   HTTP signature by default, refetched from its origin, or refused.
 
+  ## What is kept for an admin
+
+  Federation Status shows a job's cancel message and its notes (`ActivityPub.Federator.Worker.note/3`). A refusal names the signature reasons in its cancel message. An activity accepted with something worth a look (a proof or signature that does not hold or cannot be checked, one over part of it only, accepted anyway by config) gets a `signature:` note for each. Plainly unsigned or fully signed, nothing is noted, so most jobs write nothing more.
+
   ## Usage
 
       defmodule ActivityPub.Federator.Workers.ReceiverMentionsWorker do
@@ -46,6 +50,7 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
   import ActivityPub.Config
   alias ActivityPub.Federator.Fetcher
   alias ActivityPub.Federator.Forwarder
+  alias ActivityPub.Federator.Worker
   alias ActivityPub.Object
   alias ActivityPub.Safety.IntegrityProofs
   alias ActivityPub.Safety.LinkedDataSignatures
@@ -71,7 +76,8 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
     # carry the identity the signature plugs verified for this delivery: it is the only thing we know about authorship when the document itself names no author
     handle_received(
       params,
-      [from_inbox: true] ++ signed_by_http_signature(args["signed_by"])
+      [from_inbox: true] ++ signed_by_http_signature(args["signed_by"]),
+      job
     )
     |> Untangle.debug("result of handling incoming AP activity")
   end
@@ -95,32 +101,37 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
 
   # Every delivery we accept goes on with the document as it reached us (`data_received:`), so it can be relayed unchanged (a group's Announce of it): whatever the handling normalises, this stays as the author sent it.
   # A reply in one of our users' threads is then forwarded to their followers (`Forwarder`). Whom it goes to is asked before handling it, since a `Delete` takes away the reply it is found through.
-  defp handle_received(params, opts) do
-    case signature_in_body(params, opts) do
+  # `job` is the Oban job handling it, for `Worker.note/3`; never put in `opts`, which go on to the handling
+  defp handle_received(params, opts, job \\ nil) do
+    case signature_in_body(params, opts, job) do
       {:ok, opts} -> do_handle_received(params, opts)
-      :refetch -> refetch_or_cancel(params, "its proof or LD signature does not hold")
+      {:refetch, why} -> refetch_or_cancel(params, why)
       {:cancel, _reason} = cancel -> cancel
     end
   end
 
   # Accepted over an HTTP signature: a proof or LD signature in the body is checked too, so what is stored says it vouched for the document. Accepted another way, it was what vouched for it, or was checked already.
-  defp signature_in_body(params, opts) do
+  defp signature_in_body(params, opts, job) do
     if opts[:authenticated] == :http_signature do
       case ActivityPub.Safety.with_author_signature(opts, params) do
         {:ok, opts} ->
           {:ok, opts}
 
         result ->
-          if ActivityPub.Safety.broken_signature?(result),
-            do: broken_signature(result, opts),
-            else: {:ok, opts}
+          if ActivityPub.Safety.broken_signature?(result) do
+            broken_signature(result, opts, job)
+          else
+            # one we cannot check, or over part of it only: as none, but worth a look
+            Worker.note(job, :signature, result)
+            {:ok, opts}
+          end
       end
     else
       {:ok, opts}
     end
   end
 
-  defp broken_signature(result, opts) do
+  defp broken_signature(result, opts, job) do
     case ActivityPub.Safety.partly_invalid() do
       :accept ->
         Untangle.warn(
@@ -128,17 +139,22 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
           "Proof or LD signature does not hold, accepting on the HTTP signature"
         )
 
+        Worker.note(job, :signature, {:accepted_on_http_signature, result})
         {:ok, opts}
 
       :refetch ->
-        :refetch
+        {:refetch, "its proof or LD signature does not hold (#{inspect(result)})"}
 
       :reject ->
-        reason = "Rejecting activity: its proof or LD signature does not hold"
+        reason = "Rejecting activity: its proof or LD signature does not hold (#{inspect(result)})"
         Untangle.error(result, reason)
         {:cancel, reason}
     end
   end
+
+  # what a refusal says about the signatures it found, for its cancel message
+  defp because([]), do: ""
+  defp because(reasons), do: " (#{reasons |> Enum.reverse() |> Enum.map_join(", ", &inspect/1)})"
 
   defp do_handle_received(params, opts) do
     opts = Keyword.put(opts, :data_received, params)
@@ -162,8 +178,10 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
   Attempts an integrity proof first, then HTTP signature re-validation, then
   Linked Data Signature verification, then falls back to refetching the
   activity from source.
+
+  `job`, the Oban job handling it, is where what is worth a look about its signatures is noted (see the moduledoc).
   """
-  def maybe_process_unsigned(headers, params) do
+  def maybe_process_unsigned(headers, params, job \\ nil) do
     case IntegrityProofs.check(params) do
       {:valid, controller} ->
         # the proof names who made the document, just as a verified HTTP signature names who sent it, so it stands as the author of one that names none (e.g. relay-forwarded)
@@ -176,25 +194,30 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
         )
         |> reachable_if_ok(params)
 
-      :none ->
-        maybe_process_unsigned_cascade(headers, params, false)
+      {:none, :no_proof} ->
+        maybe_process_unsigned_cascade(headers, params, false, [], job)
 
-      {_invalid_or_unverifiable, reason} = result ->
+      # one that does not hold, cannot be checked, or does not stand for this activity (on an object of someone else, in an envelope adding to it)
+      {_invalid_unverifiable_or_none, reason} = result ->
         Untangle.warn(
           reason,
           "Integrity proof did not verify, falling back to the other ways to authenticate"
         )
 
+        Worker.note(job, :signature, result)
+
         maybe_process_unsigned_cascade(
           headers,
           params,
-          ActivityPub.Safety.broken_signature?(result)
+          ActivityPub.Safety.broken_signature?(result),
+          [result],
+          job
         )
     end
   end
 
-  # `invalid?`: a signature did not hold (here a proof in the body; then the actor's HTTP signature, or an LD signature), which decides which config says whether it can be accepted anyway at the end (`accept_anyway?/1`)
-  defp maybe_process_unsigned_cascade(headers, params, invalid?) do
+  # `invalid?`: a signature did not hold (here a proof in the body; then the actor's HTTP signature, or an LD signature), which decides which config says whether it can be accepted anyway at the end (`accept_anyway?/1`). `reasons`: what was found about its signatures so far, latest first, for a refusal to name
+  defp maybe_process_unsigned_cascade(headers, params, invalid?, reasons, job) do
     actor = Object.actor_id_from_data(params)
     signer = http_signer(headers)
     signed? = is_binary(signer) and is_binary(actor)
@@ -227,30 +250,34 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
       handle_received(params, from_inbox: true) |> reachable_if_ok(params)
     else
       # the actor's own HTTP signature, which still fails: a signature that does not hold. One by somebody else (a relay passing it on) says nothing about this actor either way
-      invalid? =
+      {invalid?, reasons} =
         if fetch_fresh_public_key? do
           Untangle.warn("HTTP signature still invalid after key re-fetch")
-          true
+          {true, [:http_signature_invalid | reasons]}
         else
-          invalid?
+          {invalid?, reasons}
         end
 
       # Try Linked Data Signature (RsaSignature2017) embedded in the activity body.
       # This covers relay-forwarded activities and activities from shutting-down servers.
       if LinkedDataSignatures.has_verifiable_signature?(params) do
-        case LinkedDataSignatures.verify(params) do
-          {:ok, creator} ->
-            if signer_may_vouch_for?(creator, params) do
+        case LinkedDataSignatures.verify_document(params) do
+          # what the signature covers: `params` without the keys it says nothing about
+          {:ok, creator, signed} ->
+            if signer_may_vouch_for?(creator, signed) do
               Untangle.info("Valid Linked Data Signature from #{creator}, processing activity")
+
+              # the same error `LinkedDataSignatures.verify/1` gives for it
+              if signed != params, do: Worker.note(job, :signature, {:error, :partially_unsigned})
 
               # an LD signature verifies an identity just as an HTTP signature does, so it can stand
               # as the author of a document that names none (e.g. relay-forwarded)
-              handle_received(params,
+              handle_received(signed,
                 from_inbox: true,
                 authenticated: :ld_signature,
                 signed_by: creator
               )
-              |> reachable_if_ok(params)
+              |> reachable_if_ok(signed)
             else
               Untangle.warn(
                 creator,
@@ -258,7 +285,9 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
               )
 
               # evidence against the document, as a broken proof is
-              maybe_process_unsigned_fallback(params, true)
+              not_actors = {:ld_signer_not_actor, creator}
+              Worker.note(job, :signature, not_actors)
+              maybe_process_unsigned_fallback(params, true, [not_actors | reasons], job)
             end
 
           {:error, reason} = result ->
@@ -267,13 +296,17 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
               "Linked Data Signature verification failed, falling back to activity or object refetch"
             )
 
+            Worker.note(job, :signature, result)
+
             maybe_process_unsigned_fallback(
               params,
-              invalid? or ActivityPub.Safety.broken_signature?(result)
+              invalid? or ActivityPub.Safety.broken_signature?(result),
+              [result | reasons],
+              job
             )
         end
       else
-        maybe_process_unsigned_fallback(params, invalid?)
+        maybe_process_unsigned_fallback(params, invalid?, reasons, job)
       end
     end
   end
@@ -307,7 +340,7 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
   end
 
   # Fallback logic for activities without valid HTTP or LD signatures: tries refetching from source, validates follow responses locally, or accepts anyway when the config says so (`accept_anyway?/1`).
-  defp maybe_process_unsigned_fallback(params, invalid?) do
+  defp maybe_process_unsigned_fallback(params, invalid?, reasons, job) do
     # An Accept that names its Follow by id alone (or by one we never sent) is let through when it comes from an actor we have a Follow pending to and is addressed to the user who sent it: that Follow is what it answers.
     # A Follow written out inside an Accept or Reject is no proof of anything (anyone can write one), so those are verified like any other unsigned activity: by what the origin serves, else by config.
     is_follow_response? = answers_pending_follow?(params)
@@ -331,10 +364,11 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
               "No valid signature and re-fetch failed, but accepting because the config says so (incoming_signatures #{if invalid?, do: "invalid", else: "unsigned"}: :accept)"
             )
 
+            Worker.note(job, :signature, {:accepted_anyway, if(invalid?, do: :invalid, else: :unsigned)})
             handle_received(params, from_inbox: true)
           else
             reason =
-              "Rejecting activity: no valid HTTP or LD signature, and re-fetch from source failed"
+              "Rejecting activity: no valid HTTP or LD signature#{because(reasons)}, and re-fetch from source failed (#{inspect(e, limit: 5, printable_limit: 200)})"
 
             Untangle.error(
               e,

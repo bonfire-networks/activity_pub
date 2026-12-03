@@ -126,7 +126,7 @@ defmodule ActivityPub.Safety.LdSignaturesConfigTest do
     end
 
     test "the signature counts as none", %{alice: alice} do
-      assert :none = Safety.author_signature(signed_create(alice))
+      assert {:none, :no_signature} = Safety.author_signature(signed_create(alice))
     end
   end
 end

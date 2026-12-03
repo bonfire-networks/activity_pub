@@ -221,7 +221,7 @@ defmodule ActivityPub.Federator.ForwarderTest do
     test "unsigned", context do
       unsigned = context |> reply(context.post_id) |> Map.delete("proof")
 
-      assert {:skip, :unsigned} = decided(unsigned)
+      assert {:skip, {:unsigned, :no_signature}} = decided(unsigned)
       assert forwards(unsigned) == %{}
     end
 

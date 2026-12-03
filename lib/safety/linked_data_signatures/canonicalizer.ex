@@ -27,7 +27,7 @@ defmodule ActivityPub.Safety.LinkedDataSignatures.Canonicalizer do
   end
 
   @doc """
-  What a signature over `json_map` is checked against: the SHA-256 hex `hash` of its canonical N-Quads, its RDF `dataset`, and the `root`, the id its top-level node expands to (`nil` for a blank node).
+  What a signature over `json_map` is checked against: the SHA-256 hex `hash` of its canonical N-Quads, its RDF `dataset`, the `root`, the id its top-level node expands to (`nil` for a blank node), and `unsigned`, the paths (keys and list indexes) to the keys of `json_map` that have no term definition, so aren't in the RDF and aren't covered by a signature.
   """
   @spec document(map()) :: {:ok, map()} | {:error, term()}
   def document(json_map) do
@@ -42,15 +42,34 @@ defmodule ActivityPub.Safety.LinkedDataSignatures.Canonicalizer do
   end
 
   defp to_rdf(json_map) do
-    # in safe mode anything the expansion or the RDF conversion would drop (a property with no term definition, an id that is not a valid IRI, …) raises: a signature is over the RDF graph, so a document that loses part of itself on the way can say something else than what was signed
-    options = JSON.LD.Options.new(document_loader: DocumentLoader, safe: true)
+    # in safe mode anything the expansion or the RDF conversion would drop (an id that is not a valid IRI, a value under a malformed language tag, …) raises: a signature is over the RDF graph, so a document that loses part of itself on the way can say something else than what was signed. Except a key with no term definition: the ActivityStreams context maps those to blank nodes (`"@vocab": "_:"`), which the RDF conversion drops, and most documents carry some, so they are collected with where they are, for the caller to take out of what it acts on
+    unsigned = make_ref()
 
-    expanded = JSON.LD.expand(json_map, options)
-    root = with [%{"@id" => id} | _] <- expanded, do: id, else: (_ -> nil)
+    options =
+      JSON.LD.Options.new(
+        document_loader: DocumentLoader,
+        safe: fn
+          :blank_node_predicate, %{path: path} ->
+            Process.put(unsigned, [path | Process.get(unsigned, [])])
 
-    {:ok, %{dataset: JSON.LD.Decoder.to_rdf(expanded, options), root: root}}
-  rescue
-    e -> {:error, e}
+          code, details ->
+            JSON.LD.SafeMode.fail(code, details)
+        end
+      )
+
+    try do
+      root =
+        with [%{"@id" => id} | _] <- JSON.LD.expand(json_map, options), do: id, else: (_ -> nil)
+
+      # given the document itself, not its expansion, so the paths lead into it
+      dataset = JSON.LD.to_rdf(json_map, options)
+
+      {:ok, %{dataset: dataset, root: root, unsigned: Process.get(unsigned, [])}}
+    rescue
+      e -> {:error, e}
+    after
+      Process.delete(unsigned)
+    end
   end
 
   defp nquads(dataset) do

@@ -123,14 +123,17 @@ defmodule ActivityPub.Safety.IntegrityProofs do
     * `{:valid, controller}`: it verifies, and `controller` made the document
     * `{:invalid, reason}`: it does not, and the reason is evidence against the document, as a broken LD signature is. A relayed copy carrying one is not to be trusted
     * `{:unverifiable, reason}`: it cannot be checked here; carry on as if it were not there
-    * `:none`: there is no proof
+    * `{:none, reason}`: there is no proof that stands for it, `:no_proof` when there is none at all
 
-  A `Create` or `Update` with no proof of its own is judged by its object's proof, when the object belongs to the activity's actor.
+  A `Create` or `Update` with no proof of its own is judged by its object's proof, when the object belongs to the activity's actor. When the object's proof does not stand for the activity, the reason says why: `:object_by_someone_else`, `:envelope_adds_to_object` (other addressing, or an id off its owner's origin), or the owner the activity or object lacks (`owner/1`).
 
   Takes the options of `verify/2`.
   """
   @spec check(term(), keyword()) ::
-          {:valid, String.t()} | {:invalid, atom()} | {:unverifiable, atom()} | :none
+          {:valid, String.t()}
+          | {:invalid, atom()}
+          | {:unverifiable, atom()}
+          | {:none, atom()}
   def check(document, opts \\ []) do
     if has_proof?(document) do
       classify(verify(document, opts))
@@ -146,17 +149,19 @@ defmodule ActivityPub.Safety.IntegrityProofs do
   # A `Create` or `Update` may carry its proof on the object alone (FEP-8b32 allows either), so with no proof of its own the object's proof stands for it. Only when the object belongs to the activity's actor: an object of someone else stands on its own proof and says nothing about the activity. And only for an envelope that adds nothing to what was signed: the same addressing as the object, and an id on its owner's origin. Otherwise anyone could wrap someone's signed post in an envelope of their own, addressed as they please (a followers-only post to Public), and have it taken as the owner's
   defp check_object(%{"type" => type, "object" => %{} = object} = document, opts)
        when type in ["Create", "Update"] do
-    with true <- has_proof?(object),
+    with true <- has_proof?(object) || :no_proof,
          {:ok, owner} <- owner(document),
          {:ok, ^owner} <- owner(object),
-         true <- envelope_adds_nothing?(document, object, owner) do
+         true <- envelope_adds_nothing?(document, object, owner) || :envelope_adds_to_object do
       classify(verify(object, opts))
     else
-      _ -> :none
+      {:ok, _someone_else} -> {:none, :object_by_someone_else}
+      {:error, reason} -> {:none, reason}
+      reason -> {:none, reason}
     end
   end
 
-  defp check_object(_document, _opts), do: :none
+  defp check_object(_document, _opts), do: {:none, :no_proof}
 
   defp envelope_adds_nothing?(envelope, object, owner) do
     Enum.all?(~w(to cc bto bcc), &(recipients(envelope[&1]) == recipients(object[&1]))) and

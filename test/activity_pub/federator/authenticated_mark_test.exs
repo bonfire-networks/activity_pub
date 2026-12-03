@@ -358,5 +358,36 @@ defmodule ActivityPub.Federator.AuthenticatedMarkTest do
       assert %Object{authenticated: nil} = handed_over()[unsigned["id"]],
              "the group's signature covers the group's Announce, not what it carries"
     end
+
+    # `sensitive` isn't in the context `ld_create/1` gives, so the signature isn't over it
+    for {name, added, mark} <- [
+          {:whole, %{}, :ld_signature},
+          # as none, not as broken, which would refuse it as the origin can't be asked
+          {:part, %{"sensitive" => true}, nil}
+        ] do
+      test "an inner activity its author's LD signature is over in #{name} is taken, marked by it only when whole",
+           %{group: group} do
+        verify_ld_signatures!()
+        alice = rsa_signer!("https://ld-relayed-#{System.unique_integer([:positive])}.example/users/alice")
+        group_id = group.data["id"]
+
+        create =
+          alice
+          |> ld_create()
+          |> put_in(["object", "audience"], group_id)
+          |> ld_sign(alice)
+          |> Map.update!("object", &Map.merge(&1, unquote(Macro.escape(added))))
+
+        assert {:ok, _} =
+                 Transformer.handle_incoming(announce_of(group, create),
+                   authenticated: :http_signature,
+                   signed_by: group_id
+                 )
+
+        assert %Object{} = handed = handed_over()[create["id"]]
+        assert handed.authenticated == unquote(mark)
+        assert handed.signed_by == if(unquote(mark), do: alice.ap_id)
+      end
+    end
   end
 end

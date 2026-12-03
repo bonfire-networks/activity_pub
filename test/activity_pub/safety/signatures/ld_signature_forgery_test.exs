@@ -133,7 +133,8 @@ defmodule ActivityPub.Safety.LdSignatureForgeryTest do
   describe "controls" do
     test "the genuine signed Undo verifies", %{alice: alice, bob_note: note} do
       alice_id = alice.ap_id
-      assert {:ok, ^alice_id} = LinkedDataSignatures.verify(signed_undo(alice, note))
+      undo = signed_undo(alice, note)
+      assert {:ok, ^alice_id} = LinkedDataSignatures.verify(undo)
     end
 
     test "the boost with a valid id for the hiding node does not verify", %{
@@ -168,6 +169,64 @@ defmodule ActivityPub.Safety.LdSignatureForgeryTest do
                signed
                |> Map.put("contentMap", %{"en_US" => "<p>what alice never wrote</p>"})
                |> LinkedDataSignatures.verify()
+    end
+  end
+
+  # Alice's genuine signed Create of a note
+  defp signed_create(%{ap_id: alice_id} = alice, n) do
+    %{
+      "@context" => @context,
+      "id" => alice_id <> "/statuses/#{n}/activity",
+      "type" => "Create",
+      "actor" => alice_id,
+      "to" => [@public],
+      "object" => %{
+        "id" => alice_id <> "/statuses/#{n}",
+        "type" => "Note",
+        "attributedTo" => alice_id,
+        "to" => [@public],
+        "content" => "<p>what alice wrote</p>"
+      }
+    }
+    |> ld_sign(alice)
+  end
+
+  # `sensitive` isn't in the contexts above (Mastodon defines it inline), so under the ActivityStreams context's `"@vocab": "_:"` it becomes a blank node as property, which the RDF conversion drops: it isn't covered by the signature
+  describe "a key the signer's context doesn't define" do
+    test "is taken out where it is, and the rest verifies", %{alice: alice} do
+      alice_id = alice.ap_id
+
+      altered =
+        signed_create(alice, 5)
+        |> Map.put("sensitive", true)
+        |> put_in(["object", "sensitive"], true)
+
+      assert {:error, :partially_unsigned} = LinkedDataSignatures.verify(altered)
+      assert {:ok, ^alice_id, verified} = LinkedDataSignatures.verify_document(altered)
+
+      refute Map.has_key?(verified, "sensitive")
+      refute Map.has_key?(verified["object"], "sensitive")
+      assert verified["object"]["content"] == "<p>what alice wrote</p>"
+    end
+
+    test "delivered by someone else, the note is stored as Alice's without it", %{alice: alice} do
+      altered = signed_create(alice, 6) |> put_in(["object", "sensitive"], true)
+
+      assert {:ok, _} = ReceiverHelpers.maybe_process_unsigned(@relay_headers, altered)
+
+      assert {:ok, %Object{data: note}} = Object.get_cached(ap_id: altered["object"]["id"])
+      refute note["sensitive"], "a key added after signing was stored as signed"
+    end
+
+    test "control: defined in the context it changes what was signed, and is refused", %{
+      alice: alice
+    } do
+      altered =
+        signed_create(alice, 7)
+        |> Map.put("@context", @context ++ [%{"sensitive" => "as:sensitive"}])
+        |> put_in(["object", "sensitive"], true)
+
+      assert {:error, _} = LinkedDataSignatures.verify(altered)
     end
   end
 
@@ -241,7 +300,7 @@ defmodule ActivityPub.Safety.LdSignatureForgeryTest do
         |> File.read!()
         |> Jason.decode!()
 
-      assert {:ok, ^ap_id} = LinkedDataSignatures.verify(create)
+      assert {:ok, ^ap_id, _signed} = LinkedDataSignatures.verify_document(create)
     end
   end
 

@@ -124,7 +124,7 @@ defmodule ActivityPub.Safety do
   defp document_date(_), do: :error
 
   @doc """
-  Whether a document as it reached us carries its author's own signature, one that holds wherever it is passed on to (unlike the HTTP signature of its delivery): `{:ok, :integrity_proof}` or `{:ok, :ld_signature}` once checked, `:none` with neither, or why it does not hold.
+  Whether a document as it reached us carries its author's own signature, one that holds wherever it is passed on to (unlike the HTTP signature of its delivery): `{:ok, :integrity_proof}` or `{:ok, :ld_signature}` once checked, `{:none, :no_signature}` with neither, or why it does not hold.
 
   With the `authenticated` value its delivery was accepted by, nothing is checked again when that was this signature.
   """
@@ -144,6 +144,7 @@ defmodule ActivityPub.Safety do
 
       # by the document's owner, as a proof must be (`IntegrityProofs.owner/1`): one that holds but was made by somebody else vouches for nothing about who wrote it, so it counts as none
       ActivityPub.Safety.LinkedDataSignatures.has_verifiable_signature?(received) ->
+        # `{:error, :partially_unsigned}` when the signature holds, but not over all of it (keys no term definition covers): the document is acted on as it is, and that is not counted as broken (`broken_signature?/1`), so it is handled as unsigned
         with {:ok, creator} <- ActivityPub.Safety.LinkedDataSignatures.verify(received),
              {:ok, ^creator} <- ActivityPub.Safety.IntegrityProofs.owner(received) do
           {:ok, :ld_signature}
@@ -153,7 +154,7 @@ defmodule ActivityPub.Safety do
         end
 
       true ->
-        :none
+        {:none, :no_signature}
     end
   end
 
@@ -168,7 +169,7 @@ defmodule ActivityPub.Safety do
          |> Keyword.put(:authenticated, by_signature)
          |> Keyword.put(:data_received, document)}
 
-      :none ->
+      {:none, _no_signature} ->
         {:ok, opts}
 
       other ->
@@ -214,7 +215,7 @@ defmodule ActivityPub.Safety do
   end
 
   @doc """
-  Whether `received`, somebody else's activity as it reached us, is vouched for by its author's own proof or LD signature (`author_signature/2`), for whoever passes it on unchanged (a group relaying it, inbox forwarding): `{:ok, :integrity_proof | :ld_signature}`, `:none`, or why it does not hold.
+  Whether `received`, somebody else's activity as it reached us, is vouched for by its author's own proof or LD signature (`author_signature/2`), for whoever passes it on unchanged (a group relaying it, inbox forwarding): `{:ok, :integrity_proof | :ld_signature}`, `{:none, :no_signature}`, or why it does not hold.
 
   `stored` is that activity as we hold it (an `ActivityPub.Object`). Accepted by its proof or signature, nothing is checked again. Accepted another way (its HTTP signature, which does not cover what is passed on), it is checked now, and when it holds, `stored`, and its object when that is the same author's, are marked as vouched for by it, so it is checked once whoever asks. Either way, `received` is then stored with `stored` as its original (`data_received`) when it has none, so whatever passes it on later (a retried publish, a relay after review) reads it from the row.
   """

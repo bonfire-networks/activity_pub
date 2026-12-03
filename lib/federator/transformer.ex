@@ -2163,7 +2163,9 @@ defmodule ActivityPub.Federator.Transformer do
           checked ->
             checked
         end
-      checked -> checked
+
+      checked ->
+        checked
     end
   end
 

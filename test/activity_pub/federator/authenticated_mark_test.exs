@@ -368,7 +368,12 @@ defmodule ActivityPub.Federator.AuthenticatedMarkTest do
       test "an inner activity its author's LD signature is over in #{name} is taken, marked by it only when whole",
            %{group: group} do
         verify_ld_signatures!()
-        alice = rsa_signer!("https://ld-relayed-#{System.unique_integer([:positive])}.example/users/alice")
+
+        alice =
+          rsa_signer!(
+            "https://ld-relayed-#{System.unique_integer([:positive])}.example/users/alice"
+          )
+
         group_id = group.data["id"]
 
         create =

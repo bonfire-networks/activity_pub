@@ -63,7 +63,7 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
   `:mentions`, `:follows`, `:verified`, `:unverified`, etc.
   """
   def perform(
-        %Oban.Job{args: %{"op" => op, "params" => params, "repo" => repo} = args},
+        %Oban.Job{args: %{"op" => op, "params" => params, "repo" => repo} = args} = job,
         _type
       )
       when op in ["incoming_ap_doc", "incoming_ap_doc_mentions", "incoming_ap_doc_follows"] do
@@ -145,7 +145,9 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
         {:refetch, "its proof or LD signature does not hold (#{inspect(result)})"}
 
       :reject ->
-        reason = "Rejecting activity: its proof or LD signature does not hold (#{inspect(result)})"
+        reason =
+          "Rejecting activity: its proof or LD signature does not hold (#{inspect(result)})"
+
         Untangle.error(result, reason)
         {:cancel, reason}
     end
@@ -363,7 +365,12 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
               "No valid signature and re-fetch failed, but accepting because the config says so (incoming_signatures #{if invalid?, do: "invalid", else: "unsigned"}: :accept)"
             )
 
-            Worker.note(job, :signature, {:accepted_anyway, if(invalid?, do: :invalid, else: :unsigned)})
+            Worker.note(
+              job,
+              :signature,
+              {:accepted_anyway, if(invalid?, do: :invalid, else: :unsigned)}
+            )
+
             handle_received(params, from_inbox: true)
           else
             reason =

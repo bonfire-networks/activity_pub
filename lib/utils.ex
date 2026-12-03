@@ -80,6 +80,9 @@ defmodule ActivityPub.Utils do
 
   def authority(%{host: host}) when is_binary(host), do: host
 
+  # a URI without a host has no authority
+  def authority(%{host: nil}), do: nil
+
   def authority(url) when is_binary(url) do
     uri = URI.parse(url)
 

@@ -1471,7 +1471,7 @@ defmodule ActivityPub.Federator.Fetcher do
 
     if is_number(distance) and is_number(max_distance) and max_distance >= 0 do
       # Default depth is 0 (an object has zero distance from itself in its thread)
-      (distance || 0) <= max_distance
+      distance <= max_distance
     else
       true
     end

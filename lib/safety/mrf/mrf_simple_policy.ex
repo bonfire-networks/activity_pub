@@ -56,8 +56,11 @@ defmodule ActivityPub.MRF.SimplePolicy do
          {:ok, object} <- check_report_removal(actor_info, object) do
       {:ok, object}
     else
-      {:reject, reason} -> {:reject, reason}
-      _e -> {:reject, "Object blocked"}
+      {:reject, reason} ->
+        {:reject, reason}
+
+        # TODO: the checks above only return `{:ok, object}` or `{:reject, reason}`, so the clause above already matches everything left
+        # _e -> {:reject, "Object blocked"}
     end
   end
 
@@ -68,9 +71,11 @@ defmodule ActivityPub.MRF.SimplePolicy do
     with {:ok, object} <- check_avatar_removal(actor_info, object),
          {:ok, object} <- check_banner_removal(actor_info, object) do
       {:ok, object}
-    else
-      {:reject, reason} -> {:reject, reason}
-      _e -> {:reject, "Actor blocked"}
+
+      # TODO: the two checks above only return `{:ok, object}`, so no `{:reject, reason}` or other value can reach an else arm
+      # else
+      #   {:reject, reason} -> {:reject, reason}
+      #   _e -> {:reject, "Actor blocked"}
     end
   end
 

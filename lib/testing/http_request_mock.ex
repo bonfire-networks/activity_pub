@@ -8,9 +8,9 @@ defmodule ActivityPub.Test.HttpRequestMock do
 
   # alias ActivityPub.Utils
 
-  @endpoint endpoint()
+  # @endpoint endpoint()
 
-  @sample_object "{\"actor\": \"https://mocked.local/users/karen\", \"id\": \"https://mocked.local/2\", \"to\": \"#{ActivityPub.Config.public_uri()}\"}"
+  # @sample_object "{\"actor\": \"https://mocked.local/users/karen\", \"id\": \"https://mocked.local/2\", \"to\": \"#{ActivityPub.Config.public_uri()}\"}"
 
   def request(env) do
     debug(env, "Attempting mock request")

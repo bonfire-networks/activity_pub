@@ -16,7 +16,8 @@ defmodule ActivityPub.Safety.HTTP.Signatures do
   alias ActivityPub.Federator.Fetcher
   alias ActivityPub.Instances
 
-  @rfc9421_uri "https://datatracker.ietf.org/doc/html/rfc9421"
+  # TODO: unused, `rfc9421_implement?/1` accepts any `implements` URI containing "rfc9421" so servers listing the spec under another URI are detected too; use this if an exact match is ever needed
+  # @rfc9421_uri "https://datatracker.ietf.org/doc/html/rfc9421"
 
   @doc "Get public key from local cache/DB"
   def get_public_key(%Plug.Conn{} = conn) do
@@ -225,7 +226,7 @@ defmodule ActivityPub.Safety.HTTP.Signatures do
   @doc """
   Checks if actor data advertises RFC 9421 support via FEP-844e.
 
-  Looks for `@rfc9421_uri` in `actor.generator.implements` (user actors),
+  Looks for an entry whose URI contains `rfc9421` in `actor.generator.implements` (user actors),
   or directly in `actor.implements` (Application/service actors which are
   themselves the generator).
   """

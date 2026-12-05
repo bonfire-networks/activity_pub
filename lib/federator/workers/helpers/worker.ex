@@ -4,6 +4,9 @@ defmodule ActivityPub.Federator.Worker do
   import Untangle
   alias ActivityPub.Config
 
+  @doc "Does the job's work. The `perform/1` that `use` defines calls it, and snoozes the job when the work is rate limited."
+  @callback perform_job(Oban.Job.t()) :: Oban.Worker.result()
+
   def worker_args(queue) do
     case Config.get([:oban_queues, :retries, queue], 3) do
       nil -> []
@@ -48,6 +51,7 @@ defmodule ActivityPub.Federator.Worker do
     quote do
       # Note: `max_attempts` is intended to be overridden in `new/2` call
       use Oban.Worker, unquote(opts)
+      @behaviour ActivityPub.Federator.Worker
       import Untangle
 
       @doc """
@@ -147,7 +151,7 @@ defmodule ActivityPub.Federator.Worker do
 
               if active_repo != configured_repo and Oban.whereis(Oban.TestInstance) != nil do
                 info(
-                  "Routing Oban job to Oban.TestInstance (active_repo: #{active_repo}, configured: #{})"
+                  "Routing Oban job to Oban.TestInstance (active_repo: #{active_repo}, configured: #{configured_repo})"
                 )
 
                 Oban.TestInstance

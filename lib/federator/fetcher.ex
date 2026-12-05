@@ -73,7 +73,7 @@ defmodule ActivityPub.Federator.Fetcher do
     end
   end
 
-  defp get_cached_or_maybe_fetch_json(id, opts \\ []) do
+  defp get_cached_or_maybe_fetch_json(id, opts) do
     case Object.get_cached(ap_id: id) do
       {:ok, %{data: data}} ->
         {:ok, data}
@@ -1292,7 +1292,7 @@ defmodule ActivityPub.Federator.Fetcher do
   def context_opener(context) when is_binary(context), do: Process.get({:context_opener, context})
   def context_opener(_), do: nil
 
-  defp fetch_page(page_id, items \\ [], opts \\ []) do
+  defp fetch_page(page_id, items, opts) do
     # `max_items` is for a caller that needs the whole collection (a group's members), which the configured cap is too low for
     max = opts[:max_items] || Config.get([:activity_pub, :max_collection_objects], 10)
 
@@ -1358,7 +1358,7 @@ defmodule ActivityPub.Federator.Fetcher do
     []
   end
 
-  defp objects_from_collection(page, opts \\ [])
+  # defp objects_from_collection(page, opts)
 
   # a page that couldn't be fetched/resolved (e.g. a Question's `replies.first` that a peer doesn't
   # serve) yields nil — treat as an empty collection rather than crashing downstream
@@ -1435,7 +1435,7 @@ defmodule ActivityPub.Federator.Fetcher do
     []
   end
 
-  defp maybe_next_page(page, items, opts \\ [])
+  # defp maybe_next_page(page, items, opts)
 
   defp maybe_next_page(%{"next" => page_id}, items, opts) when is_binary(page_id) do
     depth = opts[:page_depth] || 0

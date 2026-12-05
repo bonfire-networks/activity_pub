@@ -433,15 +433,13 @@ defmodule ActivityPub.Object do
     end
   end
 
-  @doc """
-  Inserts a full object if it is contained in an activity.
-  """
-  defp do_insert_object(
-         activity,
-         local \\ false,
-         pointer \\ nil,
-         opts \\ []
-       )
+  # Inserts a full object if it is contained in an activity.
+  # defp do_insert_object(
+  #        activity,
+  #        local,
+  #        pointer,
+  #        opts
+  #      )
 
   defp do_insert_object(
          %{"object" => %{"type" => type} = object_data} = activity,
@@ -522,9 +520,6 @@ defmodule ActivityPub.Object do
       {:ok, object}
     end
   end
-
-  # there's no object
-  defp actually_do_insert_object(activity, _local, _pointer, _), do: {:ok, activity, nil}
 
   # The row of an object carries its own value. An object that IS the activity (intransitive) has the activity's. An object inside an activity has the one judged for it (see `object_authentication/1`) or, when none was, the activity's if the object belongs to the activity's actor, else only what its arrival says.
   defp row_authentication(nil, _object_data, opts), do: elem(Safety.authentication(opts), 0)
@@ -1077,12 +1072,13 @@ defmodule ActivityPub.Object do
   def get_ap_id(id) when is_binary(id), do: id
   def get_ap_id(_), do: nil
 
-  defp get_ap_ids(ids) do
-    ids
-    |> List.wrap()
-    |> Enum.reject(&is_nil/1)
-    |> Enum.map(&get_ap_id/1)
-  end
+  # TODO: unused, its only callers are the commented-out `maybe_put` lines further down (addressing fields)
+  # defp get_ap_ids(ids) do
+  #   ids
+  #   |> List.wrap()
+  #   |> Enum.reject(&is_nil/1)
+  #   |> Enum.map(&get_ap_id/1)
+  # end
 
   def actor_from_data(%{"actor" => actor}) when not is_nil(actor) and actor != [],
     do: actor_from_data(actor)
@@ -1466,7 +1462,7 @@ defmodule ActivityPub.Object do
   #   |> do_list_page(page)
   # end
 
-  defp do_list_page(query, page, opts \\ []) do
+  defp do_list_page(query, page, opts) do
     # a caller can ask for a bigger page: a GROUP outbox is served as one capped collection with its items inline, because Lemmy reads those and never follows pages (see `ObjectView`)
     limit = opts[:limit] || 10
     offset = (page - 1) * limit

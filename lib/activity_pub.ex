@@ -51,7 +51,7 @@ defmodule ActivityPub do
     end
   end
 
-  defp do_create(%{to: _, actor: actor, object: _} = params, create_data, opts \\ []) do
+  defp do_create(%{to: _, actor: actor, object: _} = params, create_data, opts) do
     with {:ok, activity} <-
            Object.insert(
              create_data,
@@ -72,11 +72,12 @@ defmodule ActivityPub do
 
       {:ok, activity}
     else
-      {:ok, %Object{} = object} ->
-        {:ok, object}
-
-      %Object{} = object ->
-        {:ok, object}
+      # TODO: can never match: `Object.insert/4` turns a bare object into `{:ok, object}` itself, the other steps above only return `:ok`, `{:ok, _}` or an error tuple, so nothing reaches here as an object
+      # {:ok, %Object{} = object} ->
+      #   {:ok, object}
+      #
+      # %Object{} = object ->
+      #   {:ok, object}
 
       # the tag stays as it is (`error/1` would turn it into text), so the worker can cancel the job
       {:error, :already_exists} = already_exists ->
@@ -208,6 +209,13 @@ defmodule ActivityPub do
     end
   end
 
+  # The id of an activity built here when none was given: ours is minted on our host as always; one standing for an actor elsewhere (`local: false`, eg. their answer replayed without the activity they sent) is derived from that actor, as `Transformer.handle_incoming/2` does for one that arrives with no id, so it is never on our host.
+  defp built_activity_id(params, actor_id, document) do
+    if Map.get(params, :local, true) != false or not is_binary(actor_id),
+      do: Object.object_url(Map.get(params, :pointer)),
+      else: Utils.derived_id(actor_id, document)
+  end
+
   @doc """
   Generates and federates an Accept activity via the data passed through `params`.
   """
@@ -218,13 +226,6 @@ defmodule ActivityPub do
           optional(atom()) => any()
         }) ::
           {:ok, Object.t()} | {:error, any()}
-  # The id of an activity built here when none was given: ours is minted on our host as always; one standing for an actor elsewhere (`local: false`, eg. their answer replayed without the activity they sent) is derived from that actor, as `Transformer.handle_incoming/2` does for one that arrives with no id, so it is never on our host.
-  defp built_activity_id(params, actor_id, document) do
-    if Map.get(params, :local, true) != false or not is_binary(actor_id),
-      do: Object.object_url(Map.get(params, :pointer)),
-      else: Utils.derived_id(actor_id, document)
-  end
-
   def accept(params, opts \\ []) do
     with {:ok, accept_activity, adapter_object, _accepted_activity} <-
            accept_activity(params, opts) do
@@ -235,13 +236,15 @@ defmodule ActivityPub do
   defp accepted_object(%{"actor" => _, "object" => _} = activity_data), do: activity_data
   defp accepted_object(%{"id" => id}), do: id
 
+  # defp accept_activity(params, opts)
+
   defp accept_activity(
          %{
            to: to,
            actor: actor,
            object: %Object{data: %{"type" => type} = activity_data} = activity_to_accept
          } = params,
-         opts \\ []
+         opts
        ) do
     with actor_id <- actor.data["id"],
          {:ok, accepted_activity} <- Object.update_state(activity_to_accept, type, "accept"),
@@ -756,8 +759,9 @@ defmodule ActivityPub do
          activity <- Map.put(activity, :pointer, adapter_object) do
       {:ok, activity}
     else
-      {:ok, %Object{} = object} -> {:ok, object}
-      %Object{} = object -> {:ok, object}
+      # TODO: can never match: `Object.insert/4` turns a bare object into `{:ok, object}` itself, the other steps above only return `:ok`, `{:ok, _}` or an error tuple, so nothing reaches here as an object
+      # {:ok, %Object{} = object} -> {:ok, object}
+      # %Object{} = object -> {:ok, object}
       {:error, :already_exists} = already_exists -> already_exists
       error -> error(error)
     end
@@ -1376,7 +1380,7 @@ defmodule ActivityPub do
   # `Announce` itself is excluded: a boost of a boost stays a boost, and nesting announces is not a shape anyone asked for either.
   defp announceable_activity?(%Object{data: %{"type" => type}})
        when is_binary(type) and type != "Announce",
-       do: is_in(type, :supported_activity_types)
+       do: ActivityPub.Config.type_in?(type, :supported_activity_types)
 
   defp announceable_activity?(_), do: false
 
@@ -1425,14 +1429,14 @@ defmodule ActivityPub do
 
   # Make announce activity data for the given actor and object: the boost shape, announcing the object's id.
   # for relayed messages, we only want to send to subscribers
-  defp make_announce_data(
-         actor,
-         object,
-         activity_id,
-         public?,
-         summary \\ nil,
-         published \\ nil
-       )
+  # defp make_announce_data(
+  #        actor,
+  #        object,
+  #        activity_id,
+  #        public?,
+  #        summary,
+  #        published
+  #      )
 
   defp make_announce_data(
          %{data: %{"id" => _}} = actor,
@@ -1472,15 +1476,13 @@ defmodule ActivityPub do
 
   defp announced_context(_), do: nil
 
-  @doc """
-  Make a FEP-1b12 group-relay Announce: `Announce{Create{…}}`, with the announced activity EMBEDDED.
-
-  This is a different thing from `make_announce_data/6`, not a variant of it. That one announces the object's id: a boost, meaning this actor is repeating an EXISTING object to their own followers. This one announces the ACTIVITY, which says a NEW post belongs to this group, and is what the threadiverse files as group content. Lemmy, PieFed and NodeBB all emit this shape, and Lemmy REFUSES an announced bare object inbound (`CannotReceivePage`).
-
-  Addressing follows the captured wrappers (Lemmy, PieFed, NodeBB, checked 2026-09-03): `to` is Public alone and `cc` is the announcer's followers collection. Note there is deliberately **no `audience` here**: 1b12 marks belonging on the inner activity and on the object, and not one captured wrapper carries it, so adding it would be our invention rather than the convention.
-
-  The activity stays embedded through `Object.insert/4`, which keeps nested activities whole. Receivers that distrust embedded copies and re-fetch by id (Mastodon, Misskey) can, since local activities are served at their own ids.
-  """
+  # Make a FEP-1b12 group-relay Announce: `Announce{Create{…}}`, with the announced activity EMBEDDED.
+  #
+  # This is a different thing from `make_announce_data/6`, not a variant of it. That one announces the object's id: a boost, meaning this actor is repeating an EXISTING object to their own followers. This one announces the ACTIVITY, which says a NEW post belongs to this group, and is what the threadiverse files as group content. Lemmy, PieFed and NodeBB all emit this shape, and Lemmy REFUSES an announced bare object inbound (`CannotReceivePage`).
+  #
+  # Addressing follows the captured wrappers (Lemmy, PieFed, NodeBB, checked 2026-09-03): `to` is Public alone and `cc` is the announcer's followers collection. Note there is deliberately **no `audience` here**: 1b12 marks belonging on the inner activity and on the object, and not one captured wrapper carries it, so adding it would be our invention rather than the convention.
+  #
+  # The activity stays embedded through `Object.insert/4`, which keeps nested activities whole. Receivers that distrust embedded copies and re-fetch by id (Mastodon, Misskey) can, since local activities are served at their own ids.
   defp make_announce_activity_data(
          %{data: %{"id" => _}} = actor,
          %{"id" => _} = activity_data,
@@ -1494,9 +1496,8 @@ defmodule ActivityPub do
     })
   end
 
-  @doc """
-  Make unannounce activity data for the given actor and object
-  """
+  # Make unannounce activity data for the given actor and object
+  #
   # an `Announce` stored as received has a `context` only if its author sent one
   defp make_unannounce_data(
          %{data: %{"id" => ap_id}} = actor,
@@ -1603,8 +1604,9 @@ defmodule ActivityPub do
          activity <- Map.put(activity, :pointer, adapter_object) do
       {:ok, activity}
     else
-      {:ok, %Object{} = object} -> {:ok, object}
-      %Object{} = object -> {:ok, object}
+      # TODO: can never match: `Object.insert/4` turns a bare object into `{:ok, object}` itself, the other steps above only return `:ok`, `{:ok, _}` or an error tuple, so nothing reaches here as an object
+      # {:ok, %Object{} = object} -> {:ok, object}
+      # %Object{} = object -> {:ok, object}
       {:error, :already_exists} = already_exists -> already_exists
       error -> error(error)
     end
@@ -1643,8 +1645,9 @@ defmodule ActivityPub do
          activity <- Map.put(activity, :pointer, adapter_object) do
       {:ok, activity}
     else
-      {:ok, %Object{} = object} -> {:ok, object}
-      %Object{} = object -> {:ok, object}
+      # TODO: can never match: `Object.insert/4` turns a bare object into `{:ok, object}` itself, the other steps above only return `:ok`, `{:ok, _}` or an error tuple, so nothing reaches here as an object
+      # {:ok, %Object{} = object} -> {:ok, object}
+      # %Object{} = object -> {:ok, object}
       {:error, :already_exists} = already_exists -> already_exists
       error -> error(error)
     end
@@ -1963,9 +1966,7 @@ defmodule ActivityPub do
     if activity_id, do: Map.put(data, "id", activity_id), else: data
   end
 
-  @doc """
-  Enqueues an activity for federation if it's local
-  """
+  # Enqueues an activity for federation if it's local
   defp maybe_federate(actor, object, opts \\ [])
 
   defp maybe_federate(actor, %Object{local: true} = activity, opts) do

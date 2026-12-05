@@ -220,8 +220,11 @@ defmodule ActivityPub.Federator.Transformer do
          %Object{data: %{"id" => id}, data_received: %{"id" => id}} = stored
        ) do
     case Object.received_document(stored) do
-      %{} = received -> Map.put(prepared, "object", received)
-      nil -> prepared
+      %{} = received ->
+        Map.put(prepared, "object", received)
+
+        # TODO: `stored` is matched above with a `data_received` map, and `Object.received_document/1` returns a map for any such row, so it never returns nil here
+        # nil -> prepared
     end
   end
 
@@ -1320,7 +1323,7 @@ defmodule ActivityPub.Federator.Transformer do
         opts
       )
       when type in ["Create", "Like", "Announce", "Lock", "Delete"] do
-    info(length(inner_activities), "Handle incoming batched announce of activities")
+    info(fn -> length(inner_activities) end, "Handle incoming batched announce of activities")
     handle_each_object(data, inner_activities, opts)
   end
 
@@ -1679,7 +1682,7 @@ defmodule ActivityPub.Federator.Transformer do
 
   # The `Create` we hold for this object, if any. A `Create` held with the object's id only (one whose embedded object was not stored from that delivery) is no `Create` of this object while we hold no copy of it: the copy that arrives now (fetched from its origin) gets a `Create` of its own and is stored.
   # Except that the very `Create` arriving again (same activity id, eg. the one we make for a document we fetch, which has the same id every time) is that `Create`, whether or not its object has a row of its own: storing it again would only collide with it.
-  defp stored_create_of(object, activity_id \\ nil)
+  # defp stored_create_of(object, activity_id)
 
   defp stored_create_of(%{"id" => id} = object, activity_id) when is_binary(id) do
     with %Object{data: stored_data} = stored <- Object.get_activity_for_object_ap_id(object) do
@@ -3004,7 +3007,7 @@ defmodule ActivityPub.Federator.Transformer do
       if length(objects) > max_items,
         do:
           warn(
-            length(objects) - max_items,
+            fn -> length(objects) - max_items end,
             "a batched activity with more objects than are taken of a collection, dropping the rest"
           )
 
@@ -3203,7 +3206,8 @@ defmodule ActivityPub.Federator.Transformer do
       Adapter.call_or(:can_delete?, [opts[:current_actor] || actor, object], false)
   end
 
-  defp can_delete?(_, _, _), do: false
+  # TODO: shadowed by the clause above, which matches the same args
+  # defp can_delete?(_, _, _), do: false
 
   # FEP-fe34, ownership transfer: a delivered `Update` may change who an object belongs to only when it was authenticated as the current owner and the new owner is on the same origin. Anything else keeps the object where it is.
   defp check_owner_change(%Object{data: stored}, updated, opts) do
@@ -3241,7 +3245,8 @@ defmodule ActivityPub.Federator.Transformer do
       Adapter.call_or(:can_update?, [actor, object], false) |> debug("can_update? via adapter")
   end
 
-  defp can_update?(_, _, _), do: false
+  # TODO: shadowed by the clause above, which matches the same args
+  # defp can_update?(_, _, _), do: false
 
   # Shared helper: check if actor owns the object
   defp actor_owns_object?(%Object{data: obj_data}, actor), do: actor_owns_object?(obj_data, actor)

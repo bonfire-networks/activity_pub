@@ -10,7 +10,8 @@ defmodule ActivityPub.Web.C2SOutboxController do
 
   alias ActivityPub.Object
   alias ActivityPub.C2S
-  alias ActivityPub.Federator.Adapter
+  # TODO: only the commented-out `validate_authorized_scopes` used this alias
+  # alias ActivityPub.Federator.Adapter
 
   plug :rate_limit, key_prefix: :c2s
 
@@ -102,10 +103,10 @@ defmodule ActivityPub.Web.C2SOutboxController do
 
   # Scope validation - can be extended via adapter callback if needed
   # TODO: nothing calls this, so the outbox checks no OAuth scopes: a token granted only `read` can post 
-  defp validate_authorized_scopes(conn, required_scopes) do
-    required_scopes = List.wrap(required_scopes)
-
-    Enum.empty?(required_scopes) or
-      Adapter.call_or(:validate_authorized_scopes, [conn, required_scopes], true)
-  end
+  # defp validate_authorized_scopes(conn, required_scopes) do
+  #   required_scopes = List.wrap(required_scopes)
+  #
+  #   Enum.empty?(required_scopes) or
+  #     Adapter.call_or(:validate_authorized_scopes, [conn, required_scopes], true)
+  # end
 end

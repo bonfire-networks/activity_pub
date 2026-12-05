@@ -109,7 +109,7 @@ defmodule ActivityPub.Web.IncomingActivityPubController do
     fun.(conn, params, [])
   end
 
-  defp process_incoming(conn, params, worker_args \\ []) do
+  defp process_incoming(conn, params, worker_args) do
     # if Config.federating?() do
     if is_nil(refusal = inbox_refusal(conn)) do
       ReceiverRouter.route_worker(params, true).enqueue(
@@ -135,7 +135,7 @@ defmodule ActivityPub.Web.IncomingActivityPubController do
     end
   end
 
-  defp maybe_process_unsigned(conn, params, worker_args \\ []) do
+  defp maybe_process_unsigned(conn, params, worker_args) do
     # if Config.federating?() do
     if is_nil(refusal = inbox_refusal(conn)) do
       ReceiverRouter.route_worker(params, false).enqueue(

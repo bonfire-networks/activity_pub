@@ -1044,7 +1044,7 @@ defmodule ActivityPub.Actor do
   end
 
   # `authenticated`: how the data given was vouched for (`update_actor/5`), or `nil` for our own writes (a tombstone, deactivating), which leave it as it was
-  defp update_actor_data(actor, data, fetch_remote? \\ true, authenticated \\ nil)
+  defp update_actor_data(actor, data, fetch_remote?, authenticated \\ nil)
 
   defp update_actor_data(%{ap_id: ap_id}, data, fetch_remote?, authenticated)
        when is_binary(ap_id) do

@@ -1131,22 +1131,6 @@ defmodule ActivityPub.Utils do
   end
 
   @doc """
-  A `DateTime` from whichever of the three forms a timestamp reaches us in: a `DateTime`, the `NaiveDateTime` Ecto and Oban hand back, or an ISO8601 string from JSON.
-
-  Returns nil for anything unparseable, so a caller comparing against "now" decides for itself what a missing timestamp means rather than inheriting a guess.
-
-  ## Examples
-
-      iex> ActivityPub.Utils.to_datetime(~N[2026-09-04 12:00:00])
-      ~U[2026-09-04 12:00:00Z]
-
-      iex> ActivityPub.Utils.to_datetime("2026-09-04T12:00:00Z")
-      ~U[2026-09-04 12:00:00Z]
-
-      iex> ActivityPub.Utils.to_datetime("not a date")
-      nil
-  """
-  @doc """
   When what a document holds happened, from its `published`, for the `inserted_at` of its row, so lists can be ordered by a column; `nil` when the current date should be used instead.
 
   By how the document reached us (`arrival`):
@@ -1195,6 +1179,22 @@ defmodule ActivityPub.Utils do
       else: :delivered
   end
 
+  @doc """
+  A `DateTime` from whichever of the three forms a timestamp reaches us in: a `DateTime`, the `NaiveDateTime` Ecto and Oban hand back, or an ISO8601 string from JSON.
+
+  Returns nil for anything unparseable, so a caller comparing against "now" decides for itself what a missing timestamp means rather than inheriting a guess.
+
+  ## Examples
+
+      iex> ActivityPub.Utils.to_datetime(~N[2026-09-04 12:00:00])
+      ~U[2026-09-04 12:00:00Z]
+
+      iex> ActivityPub.Utils.to_datetime("2026-09-04T12:00:00Z")
+      ~U[2026-09-04 12:00:00Z]
+
+      iex> ActivityPub.Utils.to_datetime("not a date")
+      nil
+  """
   def to_datetime(%DateTime{} = datetime), do: datetime
   def to_datetime(%NaiveDateTime{} = naive), do: DateTime.from_naive!(naive, "Etc/UTC")
 

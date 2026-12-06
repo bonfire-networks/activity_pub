@@ -1,5 +1,4 @@
 defmodule ActivityPub.Test.HttpRequestMock do
-  import ActivityPub.Test.Helpers
   import Untangle
   alias ActivityPub.Fixtures
   import Fixtures

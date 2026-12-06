@@ -1,7 +1,6 @@
 defmodule ActivityPub.Factory do
   import ActivityPub.Test.Helpers
   import ActivityPub.Utils
-  alias ActivityPub.Actor
   alias ActivityPub.Object
   import Untangle
   alias ActivityPub.Federator.Adapter

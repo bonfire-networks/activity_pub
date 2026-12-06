@@ -1,5 +1,6 @@
 defmodule ActivityPub.TestAdapter do
   @behaviour ActivityPub.Federator.Adapter
+  require Ecto.Query
 
   defp format_actor({:ok, actor}), do: actor
 
@@ -56,9 +57,44 @@ defmodule ActivityPub.TestAdapter do
   end
 
   def get_follower_local_ids(actor, _purpose_or_current_actor \\ nil) do
-    actor = ActivityPub.LocalActor.get(pointer: actor.pointer_id)
+    actor = ActivityPub.LocalActor.get(id: actor.pointer_id)
     actor.followers
   end
+
+  def get_following_local_ids(actor, _purpose_or_current_actor \\ nil) do
+    id = actor.pointer_id
+
+    ActivityPub.LocalActor
+    |> Ecto.Query.where([a], ^id in a.followers)
+    |> Ecto.Query.select([a], a.id)
+    |> ActivityPub.Utils.repo().all()
+  end
+
+  def get_actor_by_ap_id(ap_id) do
+    case ActivityPub.LocalActor.get(ap_id: ap_id) do
+      nil -> {:error, :not_found}
+      actor -> {:ok, format_actor(actor)}
+    end
+  end
+
+  def get_actors_by_ids(ids) do
+    Enum.flat_map(ids, fn id ->
+      case get_actor_by_id(id) do
+        {:ok, actor} -> [actor]
+        _ -> []
+      end
+    end)
+  end
+
+  def activity_exists?(_type, _actor_ap_id, _object), do: false
+
+  def get_locale, do: Application.get_env(:activity_pub, :default_language, "und")
+
+  def get_or_create_service_actor, do: nil
+
+  def get_redirect_url(_id_or_username_or_object), do: nil
+
+  def maybe_publish_object(_object, _opts \\ []), do: {:error, :not_found}
 
   def base_url(), do: ActivityPub.Web.Endpoint.url()
 end

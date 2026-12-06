@@ -146,12 +146,13 @@ defmodule ActivityPub.Object do
     get(uuid: id)
   end
 
-  defp get(uuid: id) when is_binary(id), do: one(query(id: id)) |> Arrows.ok_or(:not_found)
+  defp get(uuid: id) when is_binary(id),
+    do: one(query(id: id)) |> Arrows.ok(default_error: :not_found)
 
   defp get(pointer: id) when is_binary(id) do
     # TODO: support prefixed UUIDs?
     if Utils.is_ulid?(id) do
-      one(query(pointer_id: id)) |> Arrows.ok_or(:not_found)
+      one(query(pointer_id: id)) |> Arrows.ok(default_error: :not_found)
     else
       debug(id, "Expected a valid UID pointer ID, trying as UUID AP object ID instead")
       get(uuid: id)
@@ -159,13 +160,13 @@ defmodule ActivityPub.Object do
   end
 
   defp get(ap_id: ap_id) when is_binary(ap_id),
-    do: one(query(ap_id: ap_id)) |> Arrows.ok_or(:not_found)
+    do: one(query(ap_id: ap_id)) |> Arrows.ok(default_error: :not_found)
 
   defp get(ap_id: ap_id), do: get(ap_id)
 
   # unused: actors are looked up by username through `ActivityPub.Actor`, which asks the adapter
   # defp get(username: username) when is_binary(username),
-  #   do: one(query(username: username)) |> Arrows.ok_or(:not_found)
+  #   do: one(query(username: username)) |> Arrows.ok(default_error: :not_found)
 
   defp get(%{data: %{"id" => ap_id}}) when is_binary(ap_id), do: get(ap_id: ap_id)
   defp get(%{"id" => ap_id}) when is_binary(ap_id), do: get(ap_id: ap_id)
@@ -174,7 +175,8 @@ defmodule ActivityPub.Object do
     get(pointer: id)
   end
 
-  defp get(filters) when is_list(filters), do: one(query(filters)) |> Arrows.ok_or(:not_found)
+  defp get(filters) when is_list(filters),
+    do: one(query(filters)) |> Arrows.ok(default_error: :not_found)
 
   defp get(nil) do
     raise "Cannot get an AP object without an ID"

@@ -1661,7 +1661,11 @@ defmodule ActivityPub.Fixtures do
       # TODO: use headers?
       with %{resp_body: resp_body, status: status} <-
              Phoenix.ConnTest.build_conn()
-             |> Phoenix.ConnTest.get(String.trim(url, base_url)) do
+             |> Phoenix.ConnTest.dispatch(
+               ActivityPub.Test.Helpers.endpoint(),
+               :get,
+               String.trim(url, base_url)
+             ) do
         %Tesla.Env{status: status, body: resp_body}
       end
     end

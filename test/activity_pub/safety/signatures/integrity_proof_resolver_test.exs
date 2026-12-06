@@ -100,6 +100,49 @@ defmodule ActivityPub.Safety.IntegrityProofs.ResolverTest do
       assert Resolver.resolve(ctx.method_id) == {:error, :verification_method_not_found}
     end
 
+    # CID 1.0 §2.2.4: a relationship may name a method by its id, the map being elsewhere in the document
+    test "is found when assertionMethod references it by id, the key being in verificationMethod or authentication",
+         ctx do
+      for place <- [
+            &%{"verificationMethod" => [&1], "assertionMethod" => [&1["id"]]},
+            &%{"authentication" => [&1], "assertionMethod" => [&1["id"]]}
+          ] do
+        actor_id = ctx.actor_id <> "-#{System.unique_integer([:positive])}"
+        actor(ap_id: actor_id, data: place.(entry(actor_id, ctx.fep)))
+
+        assert Resolver.resolve(actor_id <> "#ed25519-key") ==
+                 {:ok, %{controller: actor_id, key: {:ed25519, ctx.key}}}
+      end
+    end
+
+    test "is not found when assertionMethod references an id no map in the document has", ctx do
+      actor(ap_id: ctx.actor_id, data: %{"assertionMethod" => [ctx.method_id]})
+
+      assert Resolver.resolve(ctx.method_id) == {:error, :verification_method_not_found}
+    end
+
+    # CID 1.0: a key the actor lists for `authentication` only (HTTP signatures) is not one it makes assertions (proofs) with
+    test "is not found for a proof when the actor lists it only under authentication, embedded or by reference, but is for authentication",
+         ctx do
+      for place <- [
+            &%{"authentication" => [&1]},
+            &%{"verificationMethod" => [&1], "authentication" => [&1["id"]]}
+          ] do
+        actor_id = ctx.actor_id <> "-#{System.unique_integer([:positive])}"
+        method_id = actor_id <> "#ed25519-key"
+
+        actor(
+          ap_id: actor_id,
+          data: Map.put(place.(entry(actor_id, ctx.fep)), "assertionMethod", [])
+        )
+
+        assert Resolver.resolve(method_id) == {:error, :verification_method_not_found}
+
+        assert Resolver.resolve(method_id, purpose: :authentication) ==
+                 {:ok, %{controller: actor_id, key: {:ed25519, ctx.key}}}
+      end
+    end
+
     test "fails when the actor cannot be found", ctx do
       assert Resolver.resolve(ctx.method_id) == {:error, :actor_not_found}
     end

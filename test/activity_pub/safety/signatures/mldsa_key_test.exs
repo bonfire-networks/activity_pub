@@ -106,6 +106,16 @@ defmodule ActivityPub.Safety.MLDSAKeyTest do
       assert [public] == Enum.uniq(publics)
     end
 
+    test "the actor's level is the first ML-DSA level of the signing order" do
+      assert Keys.mldsa_level() == "ml-dsa-44"
+
+      clear_config([:http_signature_algs], prefer: ["ed25519", "ml-dsa-87"], disabled: [])
+      assert Keys.mldsa_level() == "ml-dsa-87"
+
+      clear_config([:http_signature_algs], prefer: [], disabled: ["ml-dsa-44"])
+      assert Keys.mldsa_level() == "ml-dsa-65"
+    end
+
     test "a level that isn't one of the three is refused" do
       assert {:error, :unsupported_level} = Keys.mldsa_keypair(actor!(), "ml-dsa-1024")
     end
@@ -133,10 +143,15 @@ defmodule ActivityPub.Safety.MLDSAKeyTest do
       {:ok, actor} = Actor.get_cached(username: actor.username)
 
       id = actor.data["id"]
-      entries = Keys.add_public_key(actor, false).data["assertionMethod"]
+      data = Keys.add_public_key(actor, false).data
+      entries = data["assertionMethod"]
 
       assert Enum.map(entries, & &1["id"]) |> Enum.sort() ==
                Enum.sort([id <> "#ed25519-key", id <> "#ml-dsa-44-key", id <> "#ml-dsa-65-key"])
+
+      # the same keys sign HTTP requests, so `authentication` names each of them (CID 1.0), by reference to its entry above
+      assert Enum.sort(List.wrap(data["authentication"])) ==
+               Enum.map(entries, & &1["id"]) |> Enum.sort()
 
       for {fragment, level, raw} <- [
             {"#ml-dsa-44-key", :mldsa44, raw44},

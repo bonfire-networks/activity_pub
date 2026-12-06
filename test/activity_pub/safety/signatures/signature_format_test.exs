@@ -277,7 +277,39 @@ defmodule ActivityPub.Safety.Signatures.SignatureFormatTest do
       fetch_actor_publishing!(actor_id, [ed25519_multikey(actor_id)])
 
       # nil = RSA, which every RFC 9421 verifier takes
-      assert SignaturesAdapter.choose_signature_alg(host, "ml-dsa-44") == nil
+      assert SignaturesAdapter.choose_signature_alg(host) == nil
+    end
+
+    # CID 1.0: a key under `authentication` is one the actor authenticates (signs HTTP requests) with, unlike one under `assertionMethod` only, so Ed25519 counts there
+    test "a host whose actor names its Ed25519 key in `authentication`, by reference to its assertionMethod entry, verifies Ed25519, and is signed to with it when it is preferred" do
+      host = unique_host("ed25519-authentication")
+      actor_id = "https://#{host}/users/alice"
+
+      fetch_actor_publishing!(actor_id, [ed25519_multikey(actor_id)], %{
+        "authentication" => [actor_id <> "#ed25519-key"]
+      })
+
+      assert SignaturesAdapter.get_signature_algs(host) == ["ed25519"]
+      # Ed25519 comes after RSA in the built-in order
+      assert SignaturesAdapter.choose_signature_alg(host) == nil
+
+      clear_config([:http_signature_algs], prefer: ["ed25519"], disabled: [])
+      assert SignaturesAdapter.choose_signature_alg(host) == "ed25519"
+    end
+
+    test "an ML-DSA key embedded only in `authentication` counts, and one there controlled by someone else doesn't" do
+      host = unique_host("mldsa-authentication")
+      actor_id = "https://#{host}/users/alice"
+
+      fetch_actor_publishing!(actor_id, [], %{
+        "authentication" => [
+          multikey(actor_id, "#ml-dsa-87-key", 0x1212, :binary.copy(<<8>>, 2592), :base64url),
+          multikey(actor_id, "#other", 0xED, :binary.copy(<<1>>, 32), :base58btc)
+          |> Map.put("controller", "https://elsewhere.example/x")
+        ]
+      })
+
+      assert SignaturesAdapter.get_signature_algs(host) == ["ml-dsa-87"]
     end
 
     defp multikey(actor_id, fragment, code, raw, encoding) do
@@ -298,17 +330,21 @@ defmodule ActivityPub.Safety.Signatures.SignatureFormatTest do
       multikey(actor_id, "#ed25519-key", 0xED, ed_public, :base58btc)
     end
 
-    # fetches, through the real path, a remote actor that publishes `assertion_methods`
-    defp fetch_actor_publishing!(actor_id, assertion_methods) do
-      actor = %{
-        "@context" => "https://www.w3.org/ns/activitystreams",
-        "id" => actor_id,
-        "type" => "Person",
-        "preferredUsername" => "alice",
-        "inbox" => actor_id <> "/inbox",
-        "outbox" => actor_id <> "/outbox",
-        "assertionMethod" => assertion_methods
-      }
+    # fetches, through the real path, a remote actor that publishes `assertion_methods`, and any other verification relationships given (eg. `"authentication"`)
+    defp fetch_actor_publishing!(actor_id, assertion_methods, relationships \\ %{}) do
+      actor =
+        Map.merge(
+          %{
+            "@context" => "https://www.w3.org/ns/activitystreams",
+            "id" => actor_id,
+            "type" => "Person",
+            "preferredUsername" => "alice",
+            "inbox" => actor_id <> "/inbox",
+            "outbox" => actor_id <> "/outbox",
+            "assertionMethod" => assertion_methods
+          },
+          relationships
+        )
 
       mock(fn
         %{method: :get, url: ^actor_id} ->

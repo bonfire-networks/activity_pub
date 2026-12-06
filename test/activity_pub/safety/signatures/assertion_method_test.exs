@@ -88,6 +88,40 @@ defmodule ActivityPub.Safety.AssertionMethodTest do
     end
   end
 
+  # CID 1.0: `authentication` lists the keys the actor authenticates with, which for us is signing HTTP requests (RFC 9421), and `assertionMethod` the keys for proofs. Ours are the same keys, so `authentication` names them by id (§2.2.4: a reference is found by its `id` elsewhere in the document). The RSA key is a security/v1 `publicKey`, not a Multikey, and stays there only.
+  describe "authentication" do
+    test "names our Ed25519 key by reference to its assertionMethod entry, and not the RSA main key",
+         %{actor: actor, id: id} do
+      data = Keys.add_public_key(actor).data
+
+      assert (id <> "#ed25519-key") in List.wrap(data["authentication"])
+      refute (id <> "#main-key") in List.wrap(data["authentication"])
+
+      embedded = Enum.map(data["assertionMethod"], & &1["id"])
+
+      for ref <- data["authentication"], is_binary(ref), String.starts_with?(ref, id) do
+        assert ref in embedded, "#{ref} names no entry in assertionMethod"
+      end
+    end
+
+    test "keeps the entries the data already holds, with ours there once however often the actor is built",
+         %{actor: actor, id: id} do
+      client_key = %{
+        "id" => id <> "#client-key",
+        "type" => "Multikey",
+        "controller" => id,
+        "publicKeyMultibase" => "z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
+      }
+
+      held = put_in(actor.data["authentication"], [client_key, id <> "#other-key"])
+      published = held |> Keys.add_public_key() |> Keys.add_public_key()
+
+      assert client_key in published.data["authentication"]
+      assert (id <> "#other-key") in published.data["authentication"]
+      assert [_one] = Enum.filter(published.data["authentication"], &(&1 == id <> "#ed25519-key"))
+    end
+  end
+
   test "an actor that is not ours gets no key of ours", %{actor: actor} do
     remote = %{actor | local: false}
 
@@ -101,6 +135,8 @@ defmodule ActivityPub.Safety.AssertionMethodTest do
     json = ActivityPub.Web.ActorView.render("actor.json", %{actor: actor})
 
     assert Enum.any?(json["assertionMethod"], &(&1["type"] == "Multikey"))
+    assert (json["id"] <> "#ed25519-key") in List.wrap(json["authentication"])
+    # the CID context defines both terms
     assert "https://www.w3.org/ns/cid/v1" in List.wrap(json["@context"])
   end
 end

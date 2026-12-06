@@ -298,8 +298,55 @@ defmodule ActivityPub.Federator.AdaptiveSigningTest do
       assert delivered_with(actor, ["ml-dsa-44"]) == {"ml-dsa-44-key", "ml-dsa-44"}
     end
 
-    test "a host that verifies only Ed25519 gets Ed25519", %{actor: actor} do
+    # Ed25519 comes after RSA in the built-in order: 256-bit curves are the ones the NSA's December 2026 advisory expects to fall first, and every host verifies RSA
+    test "a host that verifies only Ed25519 gets RSA, by default", %{actor: actor} do
+      assert delivered_with(actor, ["ed25519"]) == {"main-key", nil}
+    end
+
+    test "with Ed25519 preferred, a host that verifies only Ed25519 gets Ed25519", %{actor: actor} do
+      clear_config([:http_signature_algs], prefer: ["ed25519"], disabled: [])
+
       assert delivered_with(actor, ["ed25519"]) == {"ed25519-key", "ed25519"}
+    end
+
+    test "a preferred algorithm comes before the built-in order", %{actor: actor} do
+      clear_config([:http_signature_algs], prefer: ["ml-dsa-65"], disabled: [])
+
+      assert delivered_with(actor, ["ml-dsa-44", "ml-dsa-65"]) == {"ml-dsa-65-key", "ml-dsa-65"}
+    end
+
+    test "a disabled algorithm is not signed with", %{actor: actor} do
+      clear_config([:http_signature_algs], prefer: [], disabled: ["ml-dsa-44"])
+
+      assert delivered_with(actor, ["ml-dsa-44"]) == {"main-key", nil}
+    end
+
+    test "RSA disabled is still the last resort, as some hosts verify nothing else", %{
+      actor: actor
+    } do
+      clear_config([:http_signature_algs], prefer: [], disabled: ["rsa-v1_5-sha256"])
+
+      assert delivered_with(actor, []) == {"main-key", nil}
+    end
+
+    # the search stops at RSA only while it is on: off, what comes after it is signed with
+    test "with RSA disabled, a host that verifies only Ed25519 gets Ed25519", %{actor: actor} do
+      clear_config([:http_signature_algs], prefer: [], disabled: ["rsa-v1_5-sha256"])
+
+      assert delivered_with(actor, ["ed25519"]) == {"ed25519-key", "ed25519"}
+    end
+
+    # the config holds changes to the built-in order, so an instance that set some still gets what a later release adds to it
+    test "an algorithm a release adds to the built-in order is used on an instance that changed the order" do
+      clear_config([:http_signature_algs], prefer: ["ml-dsa-65"], disabled: ["ml-dsa-87"])
+
+      built_in = ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87", "rsa-v1_5-sha256", "ed25519"]
+
+      assert SignaturesAdapter.signature_algs(built_in ++ ["slh-dsa-future"]) ==
+               ["ml-dsa-65", "ml-dsa-44", "rsa-v1_5-sha256", "ed25519", "slh-dsa-future"]
+
+      assert SignaturesAdapter.signature_algs() ==
+               ["ml-dsa-65", "ml-dsa-44", "rsa-v1_5-sha256", "ed25519"]
     end
 
     test "a host that verifies both gets ML-DSA", %{actor: actor} do
@@ -321,10 +368,14 @@ defmodule ActivityPub.Federator.AdaptiveSigningTest do
       assert delivered_with(actor, ["ml-dsa-87", "ml-dsa-65"]) == {"ml-dsa-65-key", "ml-dsa-65"}
     end
 
-    test "a host that verifies only a lower level than ours gets Ed25519 if it can, else RSA", %{
-      actor: actor
-    } do
-      clear_config([:pq_signature_level], "ml-dsa-65")
+    test "a host that verifies only a level we don't sign with gets Ed25519 if preferred, else RSA",
+         %{
+           actor: actor
+         } do
+      clear_config([:http_signature_algs],
+        prefer: ["ml-dsa-65", "ed25519"],
+        disabled: ["ml-dsa-44"]
+      )
 
       assert delivered_with(actor, ["ml-dsa-44"]) == {"main-key", nil}
       assert delivered_with(actor, ["ml-dsa-44", "ed25519"]) == {"ed25519-key", "ed25519"}
@@ -333,6 +384,13 @@ defmodule ActivityPub.Federator.AdaptiveSigningTest do
                ActivityPub.Safety.Keys.mldsa_keys_from_pem(stored_keys(actor)),
                "ml-dsa-44"
              )
+    end
+
+    # what it meant before the order was configurable: the actor's level, preferred first
+    test "a set pq_signature_level is preferred first", %{actor: actor} do
+      clear_config([:pq_signature_level], "ml-dsa-65")
+
+      assert delivered_with(actor, ["ml-dsa-44", "ml-dsa-65"]) == {"ml-dsa-65-key", "ml-dsa-65"}
     end
 
     test "a key already made at the level a host verifies is used, with no write", %{actor: actor} do
@@ -376,6 +434,75 @@ defmodule ActivityPub.Federator.AdaptiveSigningTest do
 
       assert headers["signature-input"] =~
                ~s(keyid="#{actor.data["id"]}#ml-dsa-44-key";alg="ml-dsa-44")
+    end
+  end
+
+  # an order an admin sets (eg. in the instance settings) is saved as the `prefer` that gives it back, as short as it can be, so what a later release adds to the built-in order still takes its place
+  describe "prefer_for/1" do
+    @rsa "rsa-v1_5-sha256"
+
+    test "the built-in order needs no preference" do
+      assert SignaturesAdapter.prefer_for([
+               "ml-dsa-44",
+               "ml-dsa-65",
+               "ml-dsa-87",
+               @rsa,
+               "ed25519"
+             ]) ==
+               []
+    end
+
+    test "an algorithm moved to the top is the only preference" do
+      assert SignaturesAdapter.prefer_for([
+               "ed25519",
+               "ml-dsa-44",
+               "ml-dsa-65",
+               "ml-dsa-87",
+               @rsa
+             ]) ==
+               ["ed25519"]
+
+      assert SignaturesAdapter.prefer_for([
+               "ml-dsa-65",
+               "ml-dsa-44",
+               "ml-dsa-87",
+               @rsa,
+               "ed25519"
+             ]) ==
+               ["ml-dsa-65"]
+    end
+
+    test "an algorithm moved after RSA needs everything before RSA, and RSA" do
+      assert SignaturesAdapter.prefer_for([
+               "ml-dsa-65",
+               "ml-dsa-87",
+               @rsa,
+               "ml-dsa-44",
+               "ed25519"
+             ]) ==
+               ["ml-dsa-65", "ml-dsa-87", @rsa]
+    end
+
+    test "an order without some algorithms (disabled) is matched among the others" do
+      assert SignaturesAdapter.prefer_for(["ml-dsa-65", "ml-dsa-87", @rsa, "ed25519"]) == []
+    end
+
+    test "the preference gives the order back, up to RSA" do
+      clear_config([:pq_signature_level], nil)
+
+      for order <- [
+            ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87", @rsa, "ed25519"],
+            ["ed25519", "ml-dsa-87", "ml-dsa-44", "ml-dsa-65", @rsa],
+            ["ml-dsa-87", @rsa, "ml-dsa-44", "ml-dsa-65", "ed25519"]
+          ] do
+        clear_config([:http_signature_algs],
+          prefer: SignaturesAdapter.prefer_for(order),
+          disabled: []
+        )
+
+        up_to_rsa = &Enum.take(&1, Enum.find_index(&1, fn alg -> alg == @rsa end) + 1)
+        assert up_to_rsa.(SignaturesAdapter.signature_algs()) == up_to_rsa.(order)
+      end
     end
   end
 end

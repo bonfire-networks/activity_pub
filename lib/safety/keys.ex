@@ -127,7 +127,7 @@ defmodule ActivityPub.Safety.Keys do
           }
         )
 
-      Map.put(actor, :data, put_assertion_method(data, actor))
+      Map.put(actor, :data, put_verification_methods(data, actor))
     else
       e ->
         error(actor, "Could not add public key to actor: #{inspect(e)}")
@@ -142,8 +142,9 @@ defmodule ActivityPub.Safety.Keys do
     actor
   end
 
-  # FEP-521a: our derived Ed25519 key as a `Multikey` in `assertionMethod`, where a verifier of an integrity proof (FEP-8b32) looks for it. Merged into the entries the data already holds, by `id`: other keys (a client's, FEP-ae97) stay, and an entry under OUR key id is always the derived key, whatever the data held there (FEP-fe34: a server must not let a client set or change key objects).
-  defp put_assertion_method(data, actor) do
+  # FEP-521a: our derived Ed25519 key and stored ML-DSA keys as `Multikey`s in `assertionMethod`, where a verifier of an integrity proof (FEP-8b32) looks for them. The same keys sign our HTTP requests (RFC 9421), so `authentication` (CID 1.0) names them too, by id: a reference to the entry in `assertionMethod` (CID 1.0 §2.2.4), rather than a second copy of each key. The RSA key is a security/v1 `publicKey`, not a Multikey, and is not listed.
+  # Merged into the entries the data already holds, by `id`: other keys (a client's, FEP-ae97) stay, and an entry under OUR key id is always our key, whatever the data held there (FEP-fe34: a server must not let a client set or change key objects).
+  defp put_verification_methods(data, actor) do
     with {:ok, {public, _private}} <- ed25519_keypair(actor),
          id when is_binary(id) <- data["id"] do
       entry = %{
@@ -157,15 +158,18 @@ defmodule ActivityPub.Safety.Keys do
       ours = [entry | mldsa_assertion_methods(actor, id)]
       our_ids = Enum.map(ours, & &1["id"])
 
-      others =
-        data["assertionMethod"]
+      others = fn key ->
+        data[key]
         |> List.wrap()
-        |> Enum.reject(&(is_map(&1) and &1["id"] in our_ids))
+        |> Enum.reject(&((is_map(&1) and &1["id"] in our_ids) or &1 in our_ids))
+      end
 
-      Map.put(data, "assertionMethod", others ++ ours)
+      data
+      |> Map.put("assertionMethod", others.("assertionMethod") ++ ours)
+      |> Map.put("authentication", others.("authentication") ++ our_ids)
     else
       e ->
-        warn(e, "Could not add the Ed25519 key to the actor's assertionMethod")
+        warn(e, "Could not add our keys to the actor's assertionMethod and authentication")
         data
     end
   end
@@ -285,7 +289,13 @@ defmodule ActivityPub.Safety.Keys do
   def ed25519_keypair(_actor), do: {:error, :not_a_local_actor}
 
   @doc "The ML-DSA level this instance makes keys at, as the RFC 9421 `alg` name (`\"ml-dsa-44\"` unless configured)."
-  def mldsa_level, do: Config.get([:pq_signature_level], "ml-dsa-44")
+  def mldsa_level,
+    do:
+      Enum.find(
+        SignaturesAdapter.signature_algs(),
+        "ml-dsa-44",
+        &String.starts_with?(&1, "ml-dsa-")
+      )
 
   @doc """
   The ML-DSA key of a local actor at a level (default: `mldsa_level/0`), as `{:ok, %{level: "ml-dsa-44", private: private, public: public}}` with the `:public_key` records, for RFC 9421 HTTP signatures.
@@ -580,7 +590,7 @@ defmodule ActivityPub.Safety.Keys do
              },
              format: :rfc9421,
              components: ["@method", "@target-uri"],
-             alg: SignaturesAdapter.choose_signature_alg(http_host(uri), mldsa_level())
+             alg: SignaturesAdapter.choose_signature_alg(http_host(uri))
            ) do
       [{"signature-input", sig_input}, {"signature", sig}]
     else

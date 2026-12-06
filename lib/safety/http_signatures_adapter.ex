@@ -11,6 +11,7 @@ defmodule ActivityPub.Safety.HTTP.Signatures do
   import Untangle
   use Arrows
 
+  alias ActivityPub.Config
   alias ActivityPub.Safety.Keys
   alias ActivityPub.Safety.IntegrityProofs.Resolver
   alias ActivityPub.Federator.Fetcher
@@ -34,17 +35,15 @@ defmodule ActivityPub.Safety.HTTP.Signatures do
     else
       _ -> get_pem_public_key(key_id)
     end
+    |> unless_disabled()
   end
 
-  # A keyId naming one of the actor's `assertionMethod` Multikeys (FEP-521a), as Pixelfed signs RFC 9421 with Ed25519 or ML-DSA: the key, read by `IntegrityProofs.Resolver`, which also checks the entry's controller, revocation and expiry. Only when the actor document we hold lists that keyId, so a request signed with `#main-key` costs no lookup beyond it; a key the actor added since we stored it is found by `fetch_fresh_public_key/1`, which HTTPSignatures calls when the first key fails.
+  # A keyId naming one of the Multikeys the actor lists for `authentication` (CID 1.0), or in `assertionMethod` (FEP-521a), as Pixelfed signs RFC 9421 with Ed25519 or ML-DSA: the key, read by `IntegrityProofs.Resolver`, which also checks the entry's controller, revocation and expiry. Only when the actor document we hold lists that keyId, so a request signed with `#main-key` costs no lookup beyond it; a key the actor added since we stored it is found by `fetch_fresh_public_key/1`, which HTTPSignatures calls when the first key fails.
   defp multikey_public_key(key_id, data) do
-    listed? =
-      data["assertionMethod"]
-      |> List.wrap()
-      |> Enum.any?(&(is_map(&1) and &1["id"] == key_id))
+    listed? = Enum.any?(Resolver.methods(data, :authentication), &(&1["id"] == key_id))
 
     with true <- listed?,
-         {:ok, %{key: key}} <- Resolver.resolve(key_id) do
+         {:ok, %{key: key}} <- Resolver.resolve(key_id, purpose: :authentication) do
       {:ok, multikey_to_public_key(key)}
     else
       false -> :not_listed
@@ -89,7 +88,7 @@ defmodule ActivityPub.Safety.HTTP.Signatures do
            Keys.fetch_public_key_for_ap_id(actor_id)
            |> debug("public_key after get_public_key_for_ap_id"),
          {:ok, decoded} <- Keys.public_key_decode(public_key) do
-      {:ok, decoded}
+      unless_disabled({:ok, decoded})
     else
       e ->
         error(e)
@@ -121,7 +120,7 @@ defmodule ActivityPub.Safety.HTTP.Signatures do
       end
     end
     |> case do
-      {:ok, _} = found -> found
+      {:ok, _} = found -> unless_disabled(found)
       e -> error(e)
     end
   end
@@ -185,43 +184,131 @@ defmodule ActivityPub.Safety.HTTP.Signatures do
 
   def maybe_put_signature_algs(_, _), do: :ok
 
-  @doc """
-  The algorithm to sign an RFC 9421 request to a host with, for an actor whose ML-DSA level is `level`, or nil for RSA: ML-DSA at `level` if the host verifies it, else at the lowest higher level it verifies (never a lower one), else Ed25519 if it verifies that.
-  """
-  def choose_signature_alg(host, level) do
-    algs = get_signature_algs(host)
+  # most preferred first. Every host verifies RSA, so nothing after it is signed with: Ed25519 is accepted but not signed with, as 256-bit curves are the ones the NSA's December 2026 advisory expects to fall first. A release may add to this; instances change it with `http_signature_algs` config (see `signature_algs/1`)
+  @rsa "rsa-v1_5-sha256"
+  @built_in_signature_algs @mldsa_algs ++ [@rsa, "ed25519"]
 
-    @mldsa_algs
-    |> Enum.drop_while(&(&1 != level))
-    |> Enum.find(&(&1 in algs)) ||
-      if("ed25519" in algs, do: "ed25519")
+  @doc """
+  The HTTP signature algorithms, most preferred to sign with first, from the built-in order (ML-DSA-44, ML-DSA-65, ML-DSA-87, RSA, Ed25519) and the changes configured in `http_signature_algs`: those in `prefer` first, in that order (a set `pq_signature_level` after them), and none of those in `disabled`. Holding only changes, the config leaves room for what a later release adds to the built-in order.
+
+      config :activity_pub, http_signature_algs: [prefer: ["ed25519"], disabled: ["ml-dsa-87"]]
+  """
+  def signature_algs(built_in \\ @built_in_signature_algs) do
+    prefer =
+      (List.wrap(Config.get([:http_signature_algs, :prefer], [])) ++
+         List.wrap(Config.get([:pq_signature_level])))
+      |> Enum.filter(&(&1 in built_in))
+
+    Enum.uniq(prefer ++ built_in) -- List.wrap(Config.get([:http_signature_algs, :disabled], []))
+  end
+
+  @doc "The built-in algorithms this node can sign with, in the built-in order: the ML-DSA levels only when OTP has them (built against OpenSSL 3.5 or later)."
+  def supported_signature_algs,
+    do: Enum.filter(@built_in_signature_algs, &supported_signature_alg?/1)
+
+  defp supported_signature_alg?("ml-dsa-" <> level),
+    do: String.to_existing_atom("mldsa" <> level) in :crypto.supports(:public_keys)
+
+  defp supported_signature_alg?(_), do: true
+
+  @doc """
+  The shortest `prefer` for `http_signature_algs` that gives `order` back from `signature_algs/1`, up to RSA (nothing after it is signed with), ignoring algorithms that aren't in `order` (eg. disabled ones). An order that keeps the built-in one gives `[]`, so what a later release adds to the built-in order still takes its place.
+
+      iex> prefer_for(["ed25519", "ml-dsa-44", "ml-dsa-65", "ml-dsa-87", "rsa-v1_5-sha256"])
+      ["ed25519"]
+  """
+  def prefer_for(order, built_in \\ @built_in_signature_algs) do
+    wanted = up_to_rsa(order)
+
+    Enum.find(0..length(wanted), fn n ->
+      (Enum.take(wanted, n) ++ built_in)
+      |> Enum.uniq()
+      |> Enum.filter(&(&1 in order))
+      |> up_to_rsa() == wanted
+    end)
+    |> then(&Enum.take(wanted, &1))
+  end
+
+  defp up_to_rsa(algs) do
+    case Enum.find_index(algs, &(&1 == @rsa)) do
+      nil -> algs
+      index -> Enum.take(algs, index + 1)
+    end
   end
 
   @doc """
-  Notes the ML-DSA levels of an actor's published Multikeys (FEP-521a, in `assertionMethod`) as ones its host verifies. Only keys the actor itself controls count.
-
-  Not Ed25519: servers publish an Ed25519 key for object integrity proofs (FEP-8b32) without verifying Ed25519 HTTP signatures, so a request signed with it gets a 401. A host gets Ed25519 once it signs a request to us with it or names it in `Accept-Signature`.
+  The algorithm to sign an RFC 9421 request to a host with, or nil for RSA: the first of `signature_algs/0` the host is known to verify (see `get_signature_algs/1`). RSA, which every host verifies, ends the search, and is the last resort even when disabled, as some hosts verify nothing else.
   """
-  def maybe_note_multikey_algs(%{"id" => id, "assertionMethod" => methods}) when is_binary(id) do
+  def choose_signature_alg(host) do
+    algs = get_signature_algs(host)
+
+    Enum.find_value(signature_algs(), fn
+      @rsa -> :rsa
+      alg -> if alg in algs, do: alg
+    end)
+    |> case do
+      :rsa -> nil
+      alg -> alg
+    end
+  end
+
+  @doc "Whether a signature by this kind of key may be accepted: not when its algorithm is disabled in `http_signature_algs`."
+  def accepted_key?(key) do
+    case key_alg(key) do
+      nil -> true
+      alg -> alg not in List.wrap(Config.get([:http_signature_algs, :disabled], []))
+    end
+  end
+
+  defp key_alg({:RSAPublicKey, _, _}), do: @rsa
+  defp key_alg({:ed_pub, :ed25519, _}), do: "ed25519"
+  defp key_alg({:"ML-DSAPublicKey", :mldsa44, _}), do: "ml-dsa-44"
+  defp key_alg({:"ML-DSAPublicKey", :mldsa65, _}), do: "ml-dsa-65"
+  defp key_alg({:"ML-DSAPublicKey", :mldsa87, _}), do: "ml-dsa-87"
+  defp key_alg(_), do: nil
+
+  # a key whose algorithm is disabled is not given out, so a signature made with it does not verify
+  defp unless_disabled({:ok, key} = found) do
+    if accepted_key?(key) do
+      found
+    else
+      warn(key_alg(key), "Refused an HTTP signature by a key whose algorithm is disabled")
+      {:error, :signature_alg_disabled}
+    end
+  end
+
+  defp unless_disabled(other), do: other
+
+  @doc """
+  Notes the algorithms of an actor's published Multikeys as ones its host verifies. Only keys the actor itself controls count.
+
+  - In `authentication` (CID 1.0), the keys the actor signs HTTP requests with: Ed25519 and ML-DSA.
+  - In `assertionMethod` (FEP-521a): ML-DSA only. Servers publish an Ed25519 key there for object integrity proofs (FEP-8b32) without verifying Ed25519 HTTP signatures, so a request signed with it gets a 401. Such a host gets Ed25519 once it signs a request to us with it, names it in `Accept-Signature`, or lists it in `authentication`.
+  """
+  def maybe_note_multikey_algs(%{"id" => id} = data) when is_binary(id) do
     algs =
-      methods
-      |> List.wrap()
-      |> Enum.filter(
-        &(is_map(&1) and &1["controller"] == id and "Multikey" in List.wrap(&1["type"]))
-      )
-      |> Enum.flat_map(fn method ->
-        case ActivityPub.Safety.Multibase.decode_multikey(method["publicKeyMultibase"]) do
-          {:ok, {:mldsa44, _}} -> ["ml-dsa-44"]
-          {:ok, {:mldsa65, _}} -> ["ml-dsa-65"]
-          {:ok, {:mldsa87, _}} -> ["ml-dsa-87"]
-          _ -> []
-        end
-      end)
+      multikey_algs(Resolver.named_by(data, "assertionMethod"), id, @mldsa_algs) ++
+        multikey_algs(Resolver.named_by(data, "authentication"), id, @signing_algs)
 
     maybe_put_signature_algs(ActivityPub.Utils.authority(id), algs)
   end
 
   def maybe_note_multikey_algs(_), do: :ok
+
+  defp multikey_algs(methods, controller, wanted) do
+    methods
+    |> Enum.filter(&(&1["controller"] == controller and "Multikey" in List.wrap(&1["type"])))
+    |> Enum.flat_map(fn method ->
+      case ActivityPub.Safety.Multibase.decode_multikey(method["publicKeyMultibase"]) do
+        {:ok, {:ed25519, _}} -> ["ed25519"]
+        {:ok, {:mldsa44, _}} -> ["ml-dsa-44"]
+        {:ok, {:mldsa65, _}} -> ["ml-dsa-65"]
+        {:ok, {:mldsa87, _}} -> ["ml-dsa-87"]
+        _ -> []
+      end
+    end)
+    |> Enum.filter(&(&1 in wanted))
+  end
 
   @doc """
   Checks if actor data advertises RFC 9421 support via FEP-844e.

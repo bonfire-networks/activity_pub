@@ -192,6 +192,12 @@ config :activity_pub,
         "@id" => "https://w3id.org/fep/044f#quoteAuthorization",
         "@type" => "@id"
       },
+      "pt" => "https://joinpeertube.org/ns#",
+      # the size in bytes of an attachment's file, as PeerTube sends it
+      "size" => %{
+        "@id" => "pt:size",
+        "@type" => "http://schema.org/Number"
+      },
       # MLS-over-ActivityPub: KeyPackage object type and endorsement fields
       "KeyPackage" => "https://purl.archive.org/socialweb/mls#KeyPackage",
       "mlsSignature" => "https://purl.archive.org/socialweb/mls#Signature",

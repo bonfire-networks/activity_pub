@@ -66,10 +66,14 @@ defmodule ActivityPub.Safety.Containment do
       do: true
 
   def contain_origin(id, %{"actor" => _actor} = params) when is_binary(id) do
-    id_uri = URI.parse(id)
-    actor_uri = URI.parse(Object.actor_id_from_data(params))
+    case Object.actor_id_from_data(params) do
+      actor_id when is_binary(actor_id) ->
+        compare_uris(URI.parse(actor_id), URI.parse(id))
 
-    compare_uris(actor_uri, id_uri)
+      # no owner found, so no origin to hold it to
+      _ ->
+        false
+    end
   end
 
   def contain_origin(id, %{"object" => %{"actor" => actor}} = params),

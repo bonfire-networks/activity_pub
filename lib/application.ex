@@ -35,21 +35,6 @@ defmodule ActivityPub.Application do
                         interval: 60_000
                       )
 
-  @hooks [
-    # hook(module: Cachex.Stats),
-    Cachex.Spec.hook(
-      module: Cachex.Limit.Scheduled,
-      args: {
-        # setting cache max size
-        2_500,
-        # options for `Cachex.prune/3`
-        [],
-        # options for `Cachex.Limit.Scheduled`
-        []
-      }
-    )
-  ]
-
   # NOTE: limit is deprecated in 4.0, replaced by hooks ^
   # @limit Cachex.Spec.limit(
   #          #  max number of entries
@@ -154,7 +139,7 @@ defmodule ActivityPub.Application do
                :ap_object_cache,
                [
                  expiration: @expiration,
-                 hooks: @hooks
+                 hooks: limit_hooks(:object_cache_limit, 2_500)
                  #  limit: @limit
                ]
              ]}
@@ -167,7 +152,7 @@ defmodule ActivityPub.Application do
                :ap_host_cache,
                [
                  expiration: @host_expiration,
-                 hooks: @hooks
+                 hooks: limit_hooks(:host_cache_limit, 2_500)
                ]
              ]}
         },
@@ -179,7 +164,7 @@ defmodule ActivityPub.Application do
                :ap_context_cache,
                [
                  expiration: @context_expiration,
-                 hooks: @hooks
+                 hooks: limit_hooks(:context_cache_limit, 2_500)
                ]
              ]}
         }

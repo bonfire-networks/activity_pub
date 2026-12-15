@@ -1,6 +1,6 @@
 defmodule ActivityPub.Federator.AdapterPolyfillsTest do
   @moduledoc """
-  T2-b (team-docs/plans/ap-followers-collections-tdd.md): the lib's polyfills for the optional
+  T2-b: the lib's polyfills for the optional
   paging / counting / URI-resolution adapter callbacks.
 
   Inside Bonfire the real adapter implements all of these, so the polyfills are never exercised by

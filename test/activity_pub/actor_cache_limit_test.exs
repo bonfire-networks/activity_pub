@@ -1,6 +1,6 @@
 defmodule ActivityPub.ActorCacheLimitTest do
   @moduledoc """
-  T7 (team-docs/plans/ap-followers-collections-tdd.md): the `:ap_actor_cache` size cap must be
+  T7: the `:ap_actor_cache` size cap must be
   configurable (`config :activity_pub, :actor_cache_limit`) instead of a hard-coded 2_500 — each
   actor occupies 4 keys, so the cap must be tunable per instance size.
 

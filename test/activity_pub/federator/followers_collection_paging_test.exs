@@ -1,7 +1,6 @@
 defmodule ActivityPub.Web.FollowersCollectionPagingTest do
   @moduledoc """
-  TDD for the `followers` / `following` collection endpoints (see
-  team-docs/plans/ap-followers-collections-tdd.md).
+  TDD for the `followers` / `following` collection endpoints.
 
   Inside Bonfire this suite runs against `Bonfire.Federate.ActivityPub.Adapter` (real users, real
   `Follows` edges, Bonfire's router), so these are end-to-end.

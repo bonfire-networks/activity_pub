@@ -1551,7 +1551,7 @@ defmodule ActivityPub.Object do
     end
   end
 
-  # Whether `answerer` is the actor `activity` was sent to: the actor it names as its `object` (a Follow). For an activity of ours that is not addressed to its object, the one who rules on it: the group named as the `audience` or `target` of a moderation activity (a `Lock`, a `Block`, a removal's `Delete`), or the author of the post a `QuoteRequest` asks to quote.
+  # Whether `answerer` is the actor `activity` was sent to: the actor it names as its `object` (a Follow). For an activity of ours that is not addressed to its object, the one who rules on it: the group named as the `audience` or `target` of a moderation activity (a `Lock`, a `Block`, a removal's `Delete`), or the author of the post a `QuoteRequest` asks to quote (found from the quoted post's row, or from the request's own `to` once that row was pruned: that is safe because the request is ours, and its `to` holds the author we resolved when sending it).
   defp answerable_by?(%Object{data: data} = activity, answerer) do
     answerer_id = get_ap_id(answerer)
 
@@ -1574,12 +1574,19 @@ defmodule ActivityPub.Object do
 
   defp moderator_on_group_host?(_data, _answerer_id), do: false
 
-  defp rules_on?(%{"type" => "QuoteRequest", "object" => quoted}, answerer_id) do
+  defp rules_on?(%{"type" => "QuoteRequest", "object" => quoted} = data, answerer_id) do
     with quoted_id when is_binary(quoted_id) <- get_ap_id(quoted),
          {:ok, %Object{data: quoted_data}} <- get_cached(ap_id: quoted_id) do
       get_ap_id(actor_from_data(quoted_data)) == answerer_id
     else
-      _ -> false
+      # the quoted post's row was pruned (`ActivityPub.Pruner`): fall back to the author our request was sent to. A nil entry never matches, since `answerer_id` is a binary
+      {:error, :not_found} ->
+        answerer_id in (List.wrap(data["to"])
+                        |> Enum.map(&get_ap_id/1)
+                        |> Enum.filter(&is_binary/1))
+
+      _ ->
+        false
     end
   end
 

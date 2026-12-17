@@ -129,6 +129,8 @@ defmodule ActivityPub do
 
   @doc """
   Generates and federates an Unfollow activity.
+
+  Limitations: the `Follow` is looked up by the `actor` and `object` given, so an `Undo` only ever takes back a follow of that actor (callers pass the verified actor of the `Undo`, never the one named inside it). When the `Follow` row is not held, an incoming `Undo` (given as `incoming_activity` in `opts`) is still stored and handed to the adapter, since `ActivityPub.Pruner` deletes remote `Follow` rows while the host keeps the follow itself; a local unfollow of a follow with no row is not done (our own rows are never pruned) and returns the basic `Follow` data, as before.
   """
   # @spec unfollow(
   #       follower :: Actor.t(),
@@ -137,7 +139,9 @@ defmodule ActivityPub do
   #       local :: boolean()
   #     ) :: {:ok, Object.t()} | {:error, any()}
   def unfollow(%{actor: actor, object: object} = params, opts \\ []) do
-    with %Object{} = follow_activity <-
+    incoming? = incoming_activity(opts) != nil
+
+    with follow_activity when is_struct(follow_activity, Object) or incoming? <-
            Object.fetch_latest_activity(actor, object, "Follow") |> debug("latest") ||
              basic_follow_data(actor, object),
          unfollow_data <-
@@ -510,6 +514,11 @@ defmodule ActivityPub do
     end
   end
 
+  @doc """
+  Generates and federates an Undo of a Like.
+
+  Limitations: the `Like` is looked up by the `actor` given, so an `Undo` only ever takes back a like of that actor (callers pass the verified actor of the `Undo`, never the one named inside it). When no `Like` row is held, an incoming `Undo` (given as `incoming_activity` in `opts`) is still stored and handed to the adapter, since `ActivityPub.Pruner` deletes remote `Like` rows while the host keeps the like itself; a local unlike with no `Like` row is refused, as our own rows are never pruned.
+  """
   # @spec unlike(
   #         Actor.t(),
   #         Object.t(),
@@ -525,7 +534,10 @@ defmodule ActivityPub do
         } = params,
         opts \\ []
       ) do
-    with %Object{} = like_activity <- Object.get_existing_like(ap_id, object_id) |> info(),
+    incoming? = incoming_activity(opts) != nil
+
+    with like_activity when is_struct(like_activity, Object) or incoming? <-
+           Object.get_existing_like(ap_id, object_id) |> info(),
          unlike_data <-
            incoming_activity(opts) ||
              make_unlike_data(actor, like_activity, Map.get(params, :activity_id)),
@@ -633,6 +645,11 @@ defmodule ActivityPub do
   #       ) ::
   #         {:ok, unannounce_activity :: Object.t(), object :: Object.t()}
   #         | {:error, any()}
+  @doc """
+  Generates and federates an Undo of an Announce.
+
+  Limitations: the `Announce` is looked up by the `actor` given, so an `Undo` only ever takes back a boost of that actor (callers pass the verified actor of the `Undo`, never the one named inside it); only the latest of a repeated boost is deleted. When no `Announce` row is held, an incoming `Undo` (given as `incoming_activity` in `opts`) is still stored and handed to the adapter, since `ActivityPub.Pruner` deletes remote `Announce` rows while the host keeps the boost itself; a local unannounce with no `Announce` row is refused, as our own rows are never pruned.
+  """
   def unannounce(
         %{
           actor: %{data: %{"id" => ap_id}} = actor,
@@ -640,7 +657,9 @@ defmodule ActivityPub do
         } = params,
         opts \\ []
       ) do
-    with %Object{} = announce_activity <-
+    incoming? = incoming_activity(opts) != nil
+
+    with announce_activity when is_struct(announce_activity, Object) or incoming? <-
            Object.get_existing_announce(ap_id, object),
          unannounce_data <-
            incoming_activity(opts) ||
@@ -653,7 +672,7 @@ defmodule ActivityPub do
              opts
            ),
          :ok <- maybe_federate(actor, activity),
-         {:ok, _activity} <- Object.hard_delete(announce_activity) |> info("deleted?"),
+         :ok <- hard_delete_all(List.wrap(announce_activity)),
          {:ok, adapter_object} <- Adapter.maybe_handle_activity(activity, opts),
          activity <- Map.put(activity, :pointer, adapter_object) do
       {:ok, activity}

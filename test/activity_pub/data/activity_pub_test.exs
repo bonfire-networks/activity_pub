@@ -288,6 +288,67 @@ defmodule ActivityPubTest do
     end
   end
 
+  describe "an incoming Undo of an activity whose row was pruned" do
+    setup context do
+      note_actor = local_actor()
+      {:ok, note_actor} = Actor.get_cached(username: note_actor.username)
+      note_activity = insert(:note_activity, %{actor: note_actor})
+
+      %{object: Object.normalize(note_activity), actor: context[:actor1], other: context[:actor2]}
+    end
+
+    defp incoming_undo(actor, undone) do
+      [
+        incoming_activity: %{
+          "id" => "#{actor.data["id"]}/undos/#{System.unique_integer([:positive])}",
+          "type" => "Undo",
+          "actor" => actor.data["id"],
+          "object" => undone
+        }
+      ]
+    end
+
+    test "unlike is still stored", %{actor: actor, object: object} do
+      opts = incoming_undo(actor, %{"type" => "Like", "object" => object.data["id"]})
+
+      assert {:ok, %{data: %{"type" => "Undo"}}} =
+               ActivityPub.unlike(%{actor: actor, object: object, local: false}, opts)
+    end
+
+    test "unannounce is still stored", %{actor: actor, object: object} do
+      opts = incoming_undo(actor, %{"type" => "Announce", "object" => object.data["id"]})
+
+      assert {:ok, %{data: %{"type" => "Undo"}}} =
+               ActivityPub.unannounce(%{actor: actor, object: object, local: false}, opts)
+    end
+
+    test "unfollow still reaches the adapter", %{actor: actor, other: other} do
+      opts = incoming_undo(actor, %{"type" => "Follow", "object" => other.data["id"]})
+
+      # the test adapter holds no follow, which is what it answers: it was asked, where a local unfollow with no row returns before it
+      assert {:error, "Cannot unfollow because not following"} =
+               ActivityPub.unfollow(%{actor: actor, object: other, local: false}, opts)
+    end
+
+    test "an incoming Undo only deletes the Like of its own actor", %{
+      actor: actor,
+      other: other,
+      object: object
+    } do
+      assert {:ok, like} = ActivityPub.like(%{actor: actor, object: object})
+      opts = incoming_undo(other, %{"type" => "Like", "object" => object.data["id"]})
+
+      assert {:ok, %{data: %{"type" => "Undo"}}} =
+               ActivityPub.unlike(%{actor: other, object: object, local: false}, opts)
+
+      assert Object.get_cached!(id: like.id), "another actor's Undo deleted the Like"
+    end
+
+    test "a local unlike with no row is still refused", %{actor: actor, object: object} do
+      assert {:error, nil} = ActivityPub.unlike(%{actor: actor, object: object})
+    end
+  end
+
   describe "announcing an object" do
     test "adds an announce activity to the db", context do
       note_activity = insert(:note_activity)

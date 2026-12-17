@@ -120,11 +120,21 @@ defmodule ActivityPub.Web.ActivityPubController do
       if published_in_future? do
         Utils.error_json(conn, "not found", 404)
       else
-        Utils.return_json(conn, meta, json)
+        return_json_gone_if_tombstone(conn, meta, json)
       end
     else
       Utils.error_json(conn, "this actor is not currently federating", 403)
     end
+  end
+
+  # a deleted object or actor answers 410 Gone with its Tombstone as the body, as Mastodon does: some software treats 404 as "try later"
+  defp return_json_gone_if_tombstone(conn, meta, json, _opts \\ []) do
+    conn =
+      if json["type"] == "Tombstone",
+        do: Plug.Conn.put_status(conn, :gone),
+        else: conn
+
+    Utils.return_json(conn, meta, json)
   end
 
   defp object_json([json: id], opts) when is_binary(id) do
@@ -293,7 +303,13 @@ defmodule ActivityPub.Web.ActivityPubController do
   defp local_tombstone_username(_), do: nil
 
   defp actor_with_cache(conn, username) do
-    Utils.json_with_cache(conn, &actor_json/1, :ap_actor_cache, username)
+    Utils.json_with_cache(
+      conn,
+      &actor_json/1,
+      :ap_actor_cache,
+      username,
+      &return_json_gone_if_tombstone/4
+    )
   end
 
   defp actor_json(json: username) do

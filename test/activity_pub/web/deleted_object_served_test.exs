@@ -103,7 +103,12 @@ defmodule ActivityPub.Web.DeletedObjectServedTest do
 
       assert {:ok, _} = deleted_by(author_id, note["id"])
 
-      resp = json_response(get_it(pointer_id), 200)
+      # a deleted object answers 410 Gone, with its Tombstone as the body
+      conn = get_it(pointer_id)
+      assert conn.status == 410
+      assert [content_type | _] = get_resp_header(conn, "content-type")
+      assert content_type =~ "application/activity+json"
+      resp = Jason.decode!(conn.resp_body)
 
       assert resp["type"] == "Tombstone"
       assert resp["id"] == note["id"]

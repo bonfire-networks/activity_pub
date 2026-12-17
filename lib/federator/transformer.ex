@@ -2639,7 +2639,7 @@ defmodule ActivityPub.Federator.Transformer do
     with actor <- Object.actor_from_data(data),
          {:ok, actor} <- Actor.get_cached(ap_id: actor),
          # TODO: undoing a boost of an object we don't hold has nothing to undo, so it could be dropped without fetching the object
-         {:ok, object} <- object_normalize_and_maybe_fetch(object_id, opts),
+         {:ok, object} <- undone_object(object_id, opts),
          {:ok, activity} <-
            ActivityPub.unannounce(
              %{
@@ -2669,7 +2669,7 @@ defmodule ActivityPub.Federator.Transformer do
     with actor <- Object.actor_from_data(data),
          {:ok, actor} <- Actor.get_cached(ap_id: actor),
          # TODO: undoing a Like of an object we don't hold has nothing to undo, so it could be dropped without fetching the object
-         {:ok, object} <- object_normalize_and_maybe_fetch(object_id, opts),
+         {:ok, object} <- undone_object(object_id, opts),
          {:ok, activity} <-
            ActivityPub.unlike(
              %{
@@ -3051,6 +3051,25 @@ defmodule ActivityPub.Federator.Transformer do
   defp per_object_activity_id(id, _object), do: id
 
   # A copy of the object came with the activity (a like or boost of a post we do not hold): one whose own proof or LD signature, by its author, holds is as good as the post fetched from its origin, so it is stored from the copy (marked as vouched for by that signature, kept as it arrived) and nothing is fetched. Any other copy is not trusted, and the object is found or fetched by its id.
+  # The object an incoming `Undo` of a `Like` or `Announce` is about. The lib only needs its id (`unlike/2`, `unannounce/2`), and the adapter, which holds the like or boost, finds the object by that id when it applies the `Undo` (for Bonfire through its `Peered` canonical URI). So when the object has no row here and its origin does not serve it (`ActivityPub.Pruner` deleted the row, and the origin is gone), the `Undo` carries on with the id alone instead of being dropped.
+  # Limitation: only for an incoming `Undo`; a local one with no row for the object is refused as before. Authorization is unchanged: the actor is the verified actor of the `Undo`.
+  defp undone_object(object_id, opts) do
+    case object_normalize_and_maybe_fetch(object_id, opts) do
+      {:ok, object} ->
+        {:ok, object}
+
+      error ->
+        ap_id = Object.get_ap_id(object_id)
+
+        if not local?(opts) and is_binary(ap_id) do
+          warn(ap_id, "the undone object is not held or served, so the Undo goes by its id alone")
+          {:ok, %Object{data: %{"id" => ap_id}}}
+        else
+          error
+        end
+    end
+  end
+
   defp object_normalize_and_maybe_fetch(%{"id" => id} = copy, opts) when is_binary(id) do
     with nil <- Object.normalize(id, false),
          {:ok, copy_opts} <- ActivityPub.Safety.with_author_signature(opts, copy),

@@ -879,6 +879,11 @@ defmodule ActivityPub.Federator.Fetcher do
         debug(id, "Received a 401 - authentication required response")
         {:error, maybe_error_body(ret) || :needs_login}
 
+      {:ok, %{status: 403} = ret} ->
+        cache_fetch_error(id)
+        debug(id, "Received a 403 - forbidden response")
+        {:error, maybe_error_body(ret) || :forbidden}
+
       {:ok, %{status: 304}} ->
         debug(
           "HTTP I am a teapot - we use this for unavailable mocks in tests - return cached object if any or the original ID or object"
@@ -1037,8 +1042,45 @@ defmodule ActivityPub.Federator.Fetcher do
     end
   end
 
+  @error_body_prefix "Remote response with HTTP "
+
+  @doc """
+  Whether a fetch error is the remote refusing us (HTTP 401 or 403), as opposed to failing.
+
+  Recognises the errors this module returns for those codes: `:needs_login`, `:forbidden`, or the message read from the response body. An error that was reshaped after leaving the fetcher (eg. wrapped in another tuple, or a body message rewritten) gives `false`.
+
+      iex> ActivityPub.Federator.Fetcher.refused?({:error, :needs_login})
+      true
+      iex> ActivityPub.Federator.Fetcher.refused?({:error, "Remote response with HTTP 403: blocked"})
+      true
+      iex> ActivityPub.Federator.Fetcher.refused?({:error, :network_error})
+      false
+  """
+  def refused?({:error, reason}), do: refused?(reason)
+  def refused?(reason) when reason in [:needs_login, :forbidden], do: true
+  def refused?(@error_body_prefix <> "401:" <> _), do: true
+  def refused?(@error_body_prefix <> "403:" <> _), do: true
+  def refused?(_), do: false
+
+  @doc """
+  Whether a fetch error is a 401 whose message says the remote could not verify our signature (it names a signature, authentication, verification or key). That can mean the remote holds a stale copy of our key, or that our signing is broken, so a caller may want to report it where an ordinary refusal is expected.
+
+  Reads the message from the response body, so a 401 with no body (`:needs_login`) gives `false`, as does a 403. The words are a guess at what servers send, not a standard: a server that words its message otherwise gives `false`.
+
+      iex> ActivityPub.Federator.Fetcher.signature_refused?({:error, "Remote response with HTTP 401: authentication NOT PASSED for public key"})
+      true
+      iex> ActivityPub.Federator.Fetcher.signature_refused?({:error, :needs_login})
+      false
+  """
+  def signature_refused?({:error, reason}), do: signature_refused?(reason)
+
+  def signature_refused?(@error_body_prefix <> "401:" <> message),
+    do: message =~ ~r/signature|authenticat|verif|key/i
+
+  def signature_refused?(_), do: false
+
   defp maybe_error_body(%{body: body, status: code}) when is_binary(body) and body != "" do
-    prefix = "Remote response with HTTP #{code}:"
+    prefix = "#{@error_body_prefix}#{code}:"
 
     case Jason.decode(body) do
       {:ok, %{"error" => %{"message" => e}}} ->

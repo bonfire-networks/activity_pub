@@ -216,11 +216,13 @@ defmodule ActivityPub.Federator.Transformer.ObjectReplacementTest do
         ])
         |> sign(key)
 
-      Transformer.handle_incoming(update_with.(older),
-        from_inbox: true,
-        authenticated: :integrity_proof,
-        signed_by: sender
-      )
+      # refused for good: a retry would carry the same older version, so the job is cancelled
+      assert {:cancel, _} =
+               Transformer.handle_incoming(update_with.(older),
+                 from_inbox: true,
+                 authenticated: :integrity_proof,
+                 signed_by: sender
+               )
 
       assert content(note_id) == "<p>v2, edited</p>"
     end

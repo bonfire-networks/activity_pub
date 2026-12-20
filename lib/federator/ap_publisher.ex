@@ -400,6 +400,26 @@ defmodule ActivityPub.Federator.APPublisher do
         warn(inbox, "delivery refused by our rate limit for the host")
         limited
 
+      # the host's TLS certificate fails the check (eg. a domain that now points at a parking page, whose certificate names other hosts, or a renewal that failed): it may be fixed later, so the delivery waits as for any host we know is failing (`Instances.failure_snooze_sec/1`, as `delivery_refused/4` does), without spending the job's attempts, until it is too old (`too_stale?/1` cancels it)
+      {_post_result, {:tls_alert, {kind, _}} = response}
+      when kind in [
+             :bad_certificate,
+             :certificate_expired,
+             :certificate_revoked,
+             :certificate_unknown,
+             :unknown_ca,
+             :unsupported_certificate
+           ] ->
+        Instances.set_unreachable(inbox)
+        seconds = Instances.failure_snooze_sec(inbox) || 60
+
+        info(
+          response,
+          "#{inbox}'s TLS certificate failed the check, retrying in #{seconds}s"
+        )
+
+        {:snooze, seconds}
+
       {_post_result, response} when is_binary(response) or is_atom(response) ->
         # unless params[:unreachable_since], do: Instances.set_unreachable(inbox) -- recorded either way, see above
         Instances.set_unreachable(inbox)

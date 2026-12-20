@@ -301,6 +301,26 @@ defmodule ActivityPub.LiveFederation.SignatureDiscoveryTest do
     end
   end
 
+  describe "GoToSocial instance (gts.superseriousbusiness.org), which requires signed fetches and verifies draft-cavage only" do
+    # GoToSocial keeps the first key it stores for an actor and never fetches it again by itself, so a server that has seen an older key of ours rejects every signature with "authentication NOT PASSED". A test instance has a key GoToSocial has never seen, so this checks only how we sign.
+
+    test "signed GET with cavage is accepted" do
+      host = "gts.superseriousbusiness.org"
+      url = "https://#{host}/users/gotosocial"
+
+      Instances.delete_host_cache(host, :signature_format)
+      Instances.delete_host_cache(host, :discovery)
+
+      result =
+        Fetcher.fetch_remote_object_from_id(url,
+          force_instance_reachable: true,
+          signature_format: :cavage
+        )
+
+      assert {:ok, %{"id" => ^url}} = result
+    end
+  end
+
   describe "Akkoma instance (seafoam.space) — draft-cavage only" do
     setup do
       host = "seafoam.space"

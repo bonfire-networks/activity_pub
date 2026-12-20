@@ -241,4 +241,38 @@ defmodule ActivityPub.Federator.DeliveryResponseTest do
              )
     end
   end
+
+  # eg. a domain that now points at a parking page, whose certificate names other hosts, or a certificate whose renewal failed: it may be fixed later, so the delivery waits as for any host we know is failing (the backoff curve, until the delivery is too old), without spending its attempts or erroring
+  describe "a host whose TLS certificate fails the check" do
+    defp deliver_failing(reason) do
+      mock(fn %{method: :post} -> {:error, reason} end)
+
+      actor = local_actor()
+      {:ok, actor} = ActivityPub.Actor.get_cached(username: actor.username)
+
+      APPublisher.publish_one(%{
+        actor: actor,
+        inbox: @inbox,
+        json: Jason.encode!(%{"type" => "Announce", "id" => "https://local.local/pub/objects/1"}),
+        id: "https://local.local/pub/objects/1"
+      })
+    end
+
+    test "is put back to wait like any failing host, and marked unreachable" do
+      for kind <- [:bad_certificate, :certificate_expired, :unknown_ca] do
+        assert {:snooze, seconds} =
+                 deliver_failing(
+                   {:tls_alert, {kind, ~c"TLS client: generated CLIENT ALERT: Fatal"}}
+                 )
+
+        assert seconds >= 60, "#{kind}: not retried right away"
+        assert flagged?()
+      end
+    end
+
+    test "control: a timeout is retried, and marked unreachable" do
+      assert {:error, _} = deliver_failing(:timeout)
+      assert flagged?()
+    end
+  end
 end

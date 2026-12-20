@@ -1834,9 +1834,30 @@ defmodule ActivityPub.Federator.Transformer do
           %{"type" => type} when type in ["Join", "Member"] ->
             maybe_handle_other_activity(data, opts)
 
+          # an approval of someone's interaction with a post, not of a follow (it carries the authorization as `result`)
+          _ when is_map_key(data, "result") ->
+            handle_interaction_approval(data, opts)
+
           _ ->
             error(e, "Could not handle incoming Accept")
         end
+    end
+  end
+
+  # GoToSocial's `Accept` of an interaction its author approved without being asked first (an "impolite" reply, like or boost), which it also sends to the author's followers: `object` is the interaction, `target` the post it's for, `result` the authorization. The interaction's author doesn't deliver it to us, so it's fetched and stored through the usual incoming path, when the post is one we hold and the `Accept` comes from its author; otherwise there is nothing of ours it approves, and retrying won't change that. The authorization itself isn't recorded, as nothing reads it
+  defp handle_interaction_approval(data, opts) do
+    approver = Object.get_ap_id(Object.actor_from_data(data))
+
+    with {:ok, target} <- Object.get_cached(ap_id: Object.get_ap_id(data["target"])),
+         true <- Object.get_ap_id(Object.actor_from_data(target)) == approver do
+      Fetcher.fetch_object_from_id(
+        Object.get_ap_id(data["object"]),
+        Keyword.put(opts, :triggered_by, "interaction_approval")
+      )
+    else
+      _ ->
+        {:cancel,
+         "An approval of an interaction with a post we don't hold, or by someone other than its author"}
     end
   end
 
@@ -1853,7 +1874,10 @@ defmodule ActivityPub.Federator.Transformer do
     with followed_actor <- Object.actor_from_data(data) |> debug("followed_actor"),
          {:ok, followed} <- Actor.get_cached(ap_id: followed_actor) |> debug("followed"),
          {:ok, follow_activity} <-
-           Object.get_follow_activity(follow_object, followed, data["to"])
+           (case Object.get_follow_activity(follow_object, followed, data["to"]) do
+              {:error, _} -> follow_from_copy(follow_object, followed)
+              found -> found
+            end)
            |> debug("follow_activity") do
       # Get follower from follow activity to use as default recipient
       follower_id = follow_activity.data["actor"]
@@ -1878,6 +1902,21 @@ defmodule ActivityPub.Federator.Transformer do
         error(e, "Could not handle incoming Reject")
     end
   end
+
+  # A Reject of a Follow of ours that we no longer hold (its row can be gone while the follow stands), when it carries the Follow written out: that copy is stored as our Follow when it's ours (its actor is one of our users) and names the actor rejecting it, so the Reject ends the follow as usual. Only the followed actor can do this, and all it does is end a follow of them, which they can do anyway by removing a follower. An Accept is not answered this way, as a copy would let it start a follow we never asked for. Any other copy is refused, which a retry won't change.
+  defp follow_from_copy(%{"type" => "Follow", "id" => id, "actor" => follower} = copy, followed)
+       when is_binary(id) do
+    with true <- Object.get_ap_id(copy["object"]) == Object.get_ap_id(followed),
+         {:ok, _} <- Utils.local_actor_for(Object.get_ap_id(follower)) do
+      Object.insert(copy, true)
+    else
+      _ ->
+        {:cancel,
+         "A Reject of a Follow we don't hold, carrying a copy that isn't ours or doesn't name the actor rejecting it"}
+    end
+  end
+
+  defp follow_from_copy(_, _), do: {:cancel, "A Reject of a Follow we don't hold"}
 
   # Misskey federates custom emoji reactions as a `Like` carrying the emoji in `content` —
   # normalise those to `EmojiReact` so reactions have one canonical type downstream
@@ -2499,7 +2538,7 @@ defmodule ActivityPub.Federator.Transformer do
          # an `Update` is new to us by its id, so an older version of the object can come in a fresh one (its owner's own signed copy, re-sent by anyone): it must not revert an edit. Only a provably older one is refused, as the `Update` itself says the object changed
          true <-
            not ActivityPub.Safety.older?(object, cached_object.data) ||
-             {:error, "An Update carrying an older version of the object than the one we hold"},
+             {:cancel, "An Update carrying an older version of the object than the one we hold"},
          # after the checks, so an `Update` that is refused leaves nothing behind
          object = ingest_nested_objects(object, data, opts) do
       ActivityPub.update(
@@ -2535,6 +2574,10 @@ defmodule ActivityPub.Federator.Transformer do
 
       {:error, :unauthorized} ->
         {:error, :unauthorized}
+
+      # refused for good (eg. it carries an older version than ours): a retry would carry the same, so the worker cancels it
+      {:cancel, _} = cancel ->
+        cancel
 
       {:error, e} ->
         error(e)

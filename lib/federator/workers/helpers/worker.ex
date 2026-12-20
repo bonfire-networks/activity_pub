@@ -98,8 +98,26 @@ defmodule ActivityPub.Federator.Worker do
             {:error, :not_deleted} ->
               {:cancel, "The origin still has the object, so the deletion could not be verified"}
 
-            {:error, _} = error ->
-              error
+            # something the activity needs is gone or was never there (eg. the Undo of a boost we never stored, of a post its origin no longer serves): retrying finds the same nothing
+            {:error, :not_found} ->
+              {:cancel, "Not found"}
+
+            # the remote refused us (401/403): one retry, in case the refusal was passing (eg. it held a stale copy of our key), then cancelled with the refusal as the reason, and announced as `[:activity_pub, :fetch, :refused]` so the app can report the ones that may be our bug
+            {:error, reason} = error ->
+              if job.attempt > 1 and ActivityPub.Federator.Fetcher.refused?(error) do
+                url = job.args["id"]
+
+                :telemetry.execute([:activity_pub, :fetch, :refused], %{}, %{
+                  host: is_binary(url) && URI.parse(url).host,
+                  url: url,
+                  reason: reason,
+                  signature_failed?: ActivityPub.Federator.Fetcher.signature_refused?(error)
+                })
+
+                {:cancel, "The remote refused the request: #{inspect(reason)}"}
+              else
+                error
+              end
 
             :skip ->
               {:cancel, "Federation skipped"}

@@ -83,6 +83,10 @@ defmodule ActivityPub do
       {:error, :already_exists} = already_exists ->
         already_exists
 
+      # the adapter refused it for good (eg. a reply its boundaries don't allow): the worker cancels the job with the reason
+      {:cancel, _} = cancel ->
+        cancel
+
       {:error, error} when is_binary(error) ->
         error(error)
 

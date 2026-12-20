@@ -25,7 +25,11 @@ defmodule ActivityPub.Federator.HTTP.RateLimitEnforcementTest do
       {:ok, %{env | status: 200, body: "ok"}}
     end
 
-    client = Tesla.client([{RateLimit, scale_ms: @window_ms, limit: @limit}], adapter)
+    client =
+      Tesla.client(
+        [{RateLimit, scale_ms: @window_ms, limit: @limit}],
+        {ActivityPub.FunctionAdapter, fun: adapter}
+      )
 
     # a host of its own per test, since the limiter is keyed by host and shared
     host = "rate-limit-#{System.unique_integer([:positive])}.example.local"

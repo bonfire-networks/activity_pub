@@ -26,5 +26,11 @@ defmodule ActivityPub.ActorFormatUsernameTest do
     test "from the id alone: #{expected}" do
       assert Actor.format_username(unquote(id)) == unquote(expected)
     end
+
+    # an actor's document with no preferredUsername (on bonfire.cafe such an actor got no username, and caching it crashed the fetch)
+    test "from an actor with no preferredUsername: #{expected}" do
+      assert Actor.format_username(%{"id" => unquote(id), "type" => "Person"}) ==
+               unquote(expected)
+    end
   end
 end

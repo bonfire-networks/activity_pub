@@ -605,6 +605,11 @@ defmodule ActivityPub.Actor do
     format_username(object)
   end
 
+  # an actor with no `preferredUsername` (which is optional): from its id, as for a bare id
+  def format_username(%{"id" => ap_id}) when is_binary(ap_id) do
+    format_username(ap_id)
+  end
+
   def format_username(other) do
     warn(other, "Dunno how to format_username for")
     nil

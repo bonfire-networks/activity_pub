@@ -19,7 +19,11 @@ defmodule ActivityPub.Federator.HTTP.TLSFallbackTest do
   end
 
   test "a request goes through when the host cache isn't running" do
-    client = Tesla.client([TLSFallback], fn env -> {:ok, %{env | status: 200}} end)
+    client =
+      Tesla.client(
+        [TLSFallback],
+        {ActivityPub.FunctionAdapter, fun: fn env -> {:ok, %{env | status: 200}} end}
+      )
 
     assert {:ok, %{status: 200}} = Tesla.get(client, @url)
   end

@@ -15,10 +15,14 @@ defmodule ActivityPub.Federator.HTTP.RetryAfterTest do
   defp client(status, headers) do
     test_pid = self()
 
-    Tesla.client([RetryAfter], fn env ->
-      send(test_pid, :requested)
-      {:ok, %{env | status: status, headers: headers}}
-    end)
+    Tesla.client(
+      [RetryAfter],
+      {ActivityPub.FunctionAdapter,
+       fun: fn env ->
+         send(test_pid, :requested)
+         {:ok, %{env | status: status, headers: headers}}
+       end}
+    )
   end
 
   defp as_oban_worker do

@@ -325,8 +325,8 @@ defmodule ActivityPubTest do
     test "unfollow still reaches the adapter", %{actor: actor, other: other} do
       opts = incoming_undo(actor, %{"type" => "Follow", "object" => other.data["id"]})
 
-      # the test adapter holds no follow, which is what it answers: it was asked, where a local unfollow with no row returns before it
-      assert {:error, "Cannot unfollow because not following"} =
+      # the test adapter holds no follow, which is what it answers (`:not_found`, which ends an incoming job rather than retrying it): it was asked, where a local unfollow with no row returns before it
+      assert {:error, :not_found} =
                ActivityPub.unfollow(%{actor: actor, object: other, local: false}, opts)
     end
 

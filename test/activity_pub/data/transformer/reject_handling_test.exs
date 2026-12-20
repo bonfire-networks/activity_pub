@@ -50,7 +50,8 @@ defmodule ActivityPub.Federator.Transformer.RejectHandlingTest do
     accept_data =
       Map.put(accept_data, "object", Map.put(accept_data["object"], "actor", ap_id(follower)))
 
-    {:error, _} = Transformer.handle_incoming(accept_data)
+    # the Follow it carries names someone other than the rejecter, so it isn't used in place of ours: refused, which a retry won't change
+    {:cancel, _} = Transformer.handle_incoming(accept_data)
 
     follower = user_by_ap_id(follower)
 

@@ -1848,7 +1848,9 @@ defmodule ActivityPub.Federator.Transformer do
   defp handle_interaction_approval(data, opts) do
     approver = Object.get_ap_id(Object.actor_from_data(data))
 
-    with {:ok, target} <- Object.get_cached(ap_id: Object.get_ap_id(data["target"])),
+    # (an Accept with no `target`, eg. of a quote request someone else was asked, approves no interaction)
+    with target_id when is_binary(target_id) <- Object.get_ap_id(data["target"]),
+         {:ok, target} <- Object.get_cached(ap_id: target_id),
          true <- Object.get_ap_id(Object.actor_from_data(target)) == approver do
       Fetcher.fetch_object_from_id(
         Object.get_ap_id(data["object"]),

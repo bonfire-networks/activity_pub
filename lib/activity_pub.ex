@@ -561,6 +561,8 @@ defmodule ActivityPub do
       {:ok, activity}
     else
       {:error, :already_exists} = already_exists -> already_exists
+      # only for a local one: an incoming Undo is stored whatever it undoes
+      nil -> {:error, :nothing_to_undo}
       error -> error(error)
     end
   end
@@ -591,7 +593,12 @@ defmodule ActivityPub do
         opts \\ []
       ) do
     # `skip_public_check` is for a caller that judged publicness itself: a group relaying a like (an upvote), which is addressed to the author and the group rather than Public, about a post that is public
-    with true <- opts[:skip_public_check] == true or Utils.public?(object.data),
+    with :ok <-
+           if(opts[:skip_public_check] == true or Utils.public?(object.data),
+             do: :ok,
+             # a refusal that retrying would not change
+             else: {:error, :not_public}
+           ),
          :ok <- not_undone(opts, ap_id),
          # the id of what is boosted, not an object the booster embedded
          announce_data <-
@@ -625,6 +632,7 @@ defmodule ActivityPub do
       {:ok, %Object{} = object} -> {:ok, object}
       %Object{} = object -> {:ok, object}
       {:error, :already_exists} = already_exists -> already_exists
+      {:error, :not_public} = not_public -> not_public
       error -> error(error)
     end
   end
@@ -680,6 +688,9 @@ defmodule ActivityPub do
          {:ok, adapter_object} <- Adapter.maybe_handle_activity(activity, opts),
          activity <- Map.put(activity, :pointer, adapter_object) do
       {:ok, activity}
+    else
+      nil -> {:error, :nothing_to_undo}
+      other -> other
     end
   end
 
@@ -818,6 +829,9 @@ defmodule ActivityPub do
          {:ok, adapter_object} <- Adapter.maybe_handle_activity(activity, opts),
          activity <- Map.put(activity, :pointer, adapter_object) do
       {:ok, activity}
+    else
+      nil -> {:error, :nothing_to_undo}
+      other -> other
     end
   end
 

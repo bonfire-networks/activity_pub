@@ -136,4 +136,17 @@ defmodule ActivityPub.ObjectCacheTest do
     assert {:ok, %Object{} = obj} = Object.get_cached(ap_id: ap_id)
     assert obj.data["id"] == ap_id
   end
+
+  test "update_existing on a cached object whose row is gone returns not_found and drops the cache" do
+    note = insert(:note)
+    ap_id = note.data["id"]
+
+    assert {:ok, _} = Object.get_cached(ap_id: ap_id)
+    assert {:ok, _} = repo().delete(note)
+
+    assert {:error, :not_found} =
+             Object.update_existing(note.id, %{pointer_id: Needle.UID.generate()})
+
+    assert {:error, :not_found} = Object.get_cached(ap_id: ap_id)
+  end
 end

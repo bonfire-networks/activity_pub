@@ -44,7 +44,7 @@ defmodule ActivityPub.Federator.Fetcher do
       {:ok, object} ->
         {:ok, object}
 
-      {:error, :remote_error} ->
+      {:error, {:remote_error, _}} ->
         warn("Fetch was attempted recently and resulted in an error, skip and return :not_found")
         {:error, :not_found}
 
@@ -64,7 +64,7 @@ defmodule ActivityPub.Federator.Fetcher do
       {:ok, %{data: data}} ->
         {:ok, data}
 
-      {:error, :remote_error} ->
+      {:error, {:remote_error, _}} ->
         warn("Fetch was attempted recently and resulted in an error, skip and return :not_found")
         {:error, :not_found}
 
@@ -78,7 +78,7 @@ defmodule ActivityPub.Federator.Fetcher do
       {:ok, %{data: data}} ->
         {:ok, data}
 
-      {:error, :remote_error} ->
+      {:error, {:remote_error, _}} ->
         warn("Fetch was attempted recently and resulted in an error, skip and return :not_found")
         {:error, :not_found}
 
@@ -146,7 +146,7 @@ defmodule ActivityPub.Federator.Fetcher do
       {:ok, object} ->
         {:ok, object}
 
-      {:error, :remote_error} ->
+      {:error, {:remote_error, _}} ->
         warn("Fetch was attempted recently and resulted in an error, skip and return :not_found")
         {:error, :not_found}
 
@@ -775,11 +775,11 @@ defmodule ActivityPub.Federator.Fetcher do
            {true, _} <-
              {options[:skip_contain_origin_check] ||
                 Containment.contain_origin(Utils.ap_id(data) || id, data) ||
-                {:error, "Containment error"}, data} do
+                {:error, :not_contained}, data} do
         if !options[:return_tombstones] and
              (Object.is_deleted?(data) or Object.is_suspended?(data)) do
           debug(options, "object was marked as deleted/suspended, return as not found")
-          cache_fetch_error(id)
+          cache_fetch_error(id, :not_found)
           {:error, :not_found}
         else
           # Opportunistically extract generator info from fetched data
@@ -834,7 +834,7 @@ defmodule ActivityPub.Federator.Fetcher do
       "A fetched document's id is not on the host it was fetched from (#{fetched_from})"
     )
 
-    {:error, "Containment error"}
+    {:error, :wrong_id_host}
   end
 
   # Whether the document's own proof (FEP-8b32) or LD signature holds, made by its owner with a key that owner's origin serves (`ActivityPub.Safety.author_signature/1`). An actor's document counts only for an actor we already hold, so the key is the one we have (or its rotation, as its origin serves it): a self-signed document of an actor we do not know vouches for nothing.
@@ -880,9 +880,10 @@ defmodule ActivityPub.Federator.Fetcher do
         {:error, maybe_error_body(ret) || :needs_login}
 
       {:ok, %{status: 403} = ret} ->
-        cache_fetch_error(id)
+        reason = maybe_error_body(ret) || :forbidden
+        cache_fetch_error(id, reason)
         debug(id, "Received a 403 - forbidden response")
-        {:error, maybe_error_body(ret) || :forbidden}
+        {:error, reason}
 
       {:ok, %{status: 304}} ->
         debug(
@@ -917,7 +918,7 @@ defmodule ActivityPub.Federator.Fetcher do
               {:ok, actor}
 
             _ ->
-              cache_fetch_error(id)
+              cache_fetch_error(id, :not_found)
               {:error, :not_found}
           end
         else
@@ -927,13 +928,13 @@ defmodule ActivityPub.Federator.Fetcher do
               "Not found - ActivityPub remote replied with #{code}, and did not request `return_tombstones` or could not process body"
             )
 
-            cache_fetch_error(id)
+            cache_fetch_error(id, :not_found)
             {:error, :not_found}
         end
 
       {:ok, %{status: code}} when code in [404, 410] ->
         warn(id, "Not found - ActivityPub remote replied with #{code}")
-        cache_fetch_error(id)
+        cache_fetch_error(id, :not_found)
         {:error, :not_found}
 
       {:error, %Jason.DecodeError{data: data} = json_error} ->
@@ -956,7 +957,7 @@ defmodule ActivityPub.Federator.Fetcher do
               fetch_remote_object_from_id(linked_object_id, options)
             else
               e ->
-                cache_fetch_error(id)
+                cache_fetch_error(id, :invalid_json)
                 error(e, "Could not fallback to finding the object in (headers nor) HTML")
 
                 if options[:return_html_as_fallback] do
@@ -971,7 +972,7 @@ defmodule ActivityPub.Federator.Fetcher do
       # {:error, :econnrefused} ->
       {:error, reason} when reason in @no_answer_errors ->
         # remembered for the same short while as a 404, so the many objects naming one dead host (eg. an imported outbox of a closed instance) don't each wait out a connection attempt
-        cache_fetch_error(id)
+        cache_fetch_error(id, :network_error)
         Instances.set_unreachable(id)
         error("Could not connect to ActivityPub remote")
         {:error, :network_error}
@@ -992,16 +993,18 @@ defmodule ActivityPub.Federator.Fetcher do
 
       {{:error, e}, data} ->
         # cache_fetch_error(id)
-        error(data, e)
+        error(data, "A fetched document was refused: #{inspect(e)}")
+        {:error, e}
 
       {:error, e} ->
         # cache_fetch_error(id)
         error(e)
 
       {:ok, %{status: _code} = ret} ->
-        cache_fetch_error(id)
+        reason = maybe_error_body(ret) || :network_error
+        cache_fetch_error(id, reason)
         error(ret, "ActivityPub remote replied with unexpected HTTP code")
-        {:error, maybe_error_body(ret) || :network_error}
+        {:error, reason}
 
       {:reject, e} ->
         {:reject, e}
@@ -1017,15 +1020,16 @@ defmodule ActivityPub.Federator.Fetcher do
   #   Cachex.put(:ap_actor_cache, id, {:error, :remote_error})
   # end
 
-  @doc "Remembers that fetching `id` just failed, where the checks before a fetch read it (`Object.get_cached(ap_id: id)`), so that the threads and collections naming it don't each fetch it again. Kept for `[:activity_pub, :fetch_error_cache_ttl]` (default a minute), short so that a later request, eg. joining a group whose collection could not be read when it was found, tries again; `false` or `0` caches no errors."
-  def cache_fetch_error(id) do
+  @doc "Remembers that fetching `id` just failed, and why (`reason`, as the fetch gave it: `:not_found` for a 404 or 410, the refusal for a 403, `:network_error` for no answer, `:invalid_json`), as `{:error, {:remote_error, reason}}`, where the checks before a fetch read it (`Object.get_cached(ap_id: id)`), so that the threads and collections naming it don't each fetch it again. Kept for `[:activity_pub, :fetch_error_cache_ttl]` (default a minute), short so that a later request, eg. joining a group whose collection could not be read when it was found, tries again; `false` or `0` caches no errors."
+  def cache_fetch_error(id, reason \\ :remote_error) do
     case Config.get(:fetch_error_cache_ttl, to_timeout(minute: 1)) do
       ttl when is_integer(ttl) and ttl > 0 ->
         if Utils.cache_enabled?(),
           do:
-            Cachex.put(:ap_object_cache, Utils.ap_cache_key(:ap_id, id), {:error, :remote_error},
-              expire: ttl
-            )
+            Cachex.put(
+              :ap_object_cache,
+              Utils.ap_cache_key(:ap_id, id),
+              {:error, {:remote_error, reason}}, expire: ttl)
 
       _ ->
         nil

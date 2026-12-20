@@ -164,8 +164,23 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
     result = ActivityPub.Federator.Transformer.handle_incoming(params, opts)
 
     Forwarder.maybe_forward(params, result, forwarding)
-    result
+    describe_not_found(result, params)
   end
+
+  # a `:not_found` says nothing of what was not found, so the job is cancelled with what the activity was looking for as the detail of the code
+  defp describe_not_found(result, params)
+       when result in [{:error, :not_found}, {:error, {:remote_error, :not_found}}] do
+    {:cancel, {:not_found, "the #{params["type"]} #{params["id"]}#{refers_to(params)}"}}
+  end
+
+  defp describe_not_found(result, _params), do: result
+
+  # an `Undo` is of an activity, which refers to the object that is looked for
+  defp refers_to(%{"type" => "Undo", "object" => %{"object" => object}}), do: refers_to(object)
+  defp refers_to(%{"object" => object}), do: refers_to(object)
+  defp refers_to(object) when is_binary(object), do: " refers to #{object}"
+  defp refers_to(%{"id" => id}) when is_binary(id), do: " refers to #{id}"
+  defp refers_to(_), do: ""
 
   # the job argument is only the signer's id, kept as it is so jobs queued before the mark existed still run
   defp signed_by_http_signature(signer) when is_binary(signer),

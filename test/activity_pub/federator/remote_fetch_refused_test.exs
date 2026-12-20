@@ -35,8 +35,11 @@ defmodule ActivityPub.Federator.RemoteFetchRefusedTest do
   for kind <- ["401-json", "401-empty", "403-empty"] do
     test "#{kind}: the first attempt is retried, the second is cancelled" do
       assert {:error, _} = RemoteFetcherWorker.perform(job(unquote(kind), 1))
-      assert {:cancel, reason} = RemoteFetcherWorker.perform(job(unquote(kind), 2))
-      assert reason =~ "refused", "the reason should say why the job stopped, got: #{reason}"
+
+      assert {:cancel, {:remote_refused, detail}} =
+               RemoteFetcherWorker.perform(job(unquote(kind), 2))
+
+      assert is_binary(detail)
     end
   end
 

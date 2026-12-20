@@ -912,6 +912,12 @@ defmodule ActivityPub.Object do
   rescue
     e in Ecto.ConstraintError ->
       error(e, "Could not update the AP object")
+
+    e in Ecto.StaleEntryError ->
+      # the row is gone (deleted since it was cached): drop the stale cache entries
+      invalidate_cache(changeset.data)
+      error(e, "Could not update the AP object, its row no longer exists")
+      {:error, :not_found}
   end
 
   @doc """

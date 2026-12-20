@@ -453,14 +453,13 @@ defmodule ActivityPub.Federator.Transformer do
       {:ok, %{} = data} ->
         check_remote_object_deleted(data, true)
 
-      {:error, :nxdomain} ->
-        warn(ap_id, "could not reach the instance to verify deletion")
-        # TODO: keep in Oban queue to retry a few times?
-        {:error, :not_deleted}
+      # the origin could not say (no answer, a 5xx, a refusal): neither "gone" nor "still served", so it is returned as the fetch gave it, for the job to be retried
+      {:error, _} = error ->
+        warn(ap_id, "could not ask the origin to verify the deletion")
+        error
 
-      e ->
-        error(e)
-        {:error, :not_deleted}
+      other ->
+        error(other, "Could not verify the deletion: unexpected answer from the origin")
     end
   end
 
@@ -2812,7 +2811,13 @@ defmodule ActivityPub.Federator.Transformer do
            ) do
       {:ok, activity}
     else
-      e -> error(e)
+      # a block of someone from another instance is no business of ours, and retrying will not make it one
+      {:ok, %{local: false}} ->
+        {:cancel,
+         "The Undo of a Block of someone who is not ours, so there is nothing for us to undo"}
+
+      e ->
+        error(e)
     end
   end
 
@@ -2839,11 +2844,16 @@ defmodule ActivityPub.Federator.Transformer do
          {:ok, actor} <- Actor.update_actor(object_id, nil, true) do
       {:ok, actor}
     else
+      # neither changes by trying again, so the job is cancelled with what it says
       {:deleted, _} ->
-        error(object_id, "Not the Undo of a Delete of this actor that we received")
+        warn(object_id, "Not the Undo of a Delete of this actor that we received")
+        {:cancel, "Not the Undo of a Delete that we received of this actor: #{object_id}"}
 
       {:ok, %{"type" => _}} ->
-        error(object_id, "The origin does not serve this actor at its address")
+        warn(object_id, "The origin does not serve this actor at its address")
+
+        {:cancel,
+         "The origin does not serve this actor at its address, so the Undo of its Delete was not believed: #{object_id}"}
 
       e ->
         error(e, "Could not handle an incoming Undo of a Delete")
@@ -3133,14 +3143,43 @@ defmodule ActivityPub.Federator.Transformer do
   defp object_normalize_and_maybe_fetch(id, opts) do
     fetch? = opts[:already_fetched] != id and Fetcher.allowed_recursion?(opts[:depth])
 
-    if object = Object.normalize(id, fetch?) do
-      {:ok, object}
-    else
-      if fetch?,
-        do: warn(id, "no such object found (and didn't try fetching)"),
-        else: warn(id, "no such object found")
+    case Object.normalize(id, false) do
+      %{} = object ->
+        {:ok, object}
 
-      {:error, :not_found}
+      _ when fetch? ->
+        case Object.get_ap_id(id) do
+          ap_id when is_binary(ap_id) -> fetch_unheld(ap_id)
+          _ -> {:error, :not_found}
+        end
+
+      _ ->
+        warn(id, "no such object found")
+        {:error, :not_found}
+    end
+  end
+
+  # What the fetch says is what the job reports: gone from its origin is `:not_found` (cancelled), no answer or a 5xx is the fetch's own error (retried). `Object.normalize/2` gives `nil` for all of them.
+  defp fetch_unheld(id) do
+    case Fetcher.fetch_object_from_id(id, triggered_by: "Object.normalize") do
+      {:ok, object} when not is_nil(object) and object != false ->
+        {:ok, object}
+
+      {:error, :not_found} ->
+        warn(id, "no such object found (and its origin does not serve it)")
+        {:error, :not_found}
+
+      # an id of ours that we do not hold
+      {:error, :is_local} ->
+        warn(id, "no such local object found")
+        {:error, :not_found}
+
+      {:error, _} = error ->
+        warn(id, "could not fetch the object")
+        error
+
+      other ->
+        error(other, "Could not fetch the object")
     end
   end
 
@@ -3353,10 +3392,12 @@ defmodule ActivityPub.Federator.Transformer do
            confirm_deletion(object, cached_object, data, opts) |> debug("re-fetched"),
          verified_object <- Object.normalize(verified_data || object, false) |> debug("normied"),
          {:actor, false, _} <-
-           {:actor, Actor.actor?(verified_object) || Actor.actor?(verified_data), verified_data},
+           {:actor,
+            Actor.actor?(verified_object) || Actor.actor?(verified_data) ||
+              Actor.actor?(cached_object), verified_data},
          {:ok, activity} <-
            ActivityPub.delete(
-             verified_object || object_id,
+             verified_object || cached_object,
              false,
              Keyword.put(opts, :incoming_activity, data)
            )
@@ -3365,6 +3406,13 @@ defmodule ActivityPub.Federator.Transformer do
     else
       {:error, :not_found} ->
         handle_delete_of_unheld_object(data, object, object_id, opts)
+
+      # a failed fetch of it that is still remembered (`Fetcher.cache_fetch_error/2`) says why it failed: gone from its origin is what `:not_found` is, anything else is as the fetch said
+      {:error, {:remote_error, :not_found}} ->
+        handle_delete_of_unheld_object(data, object, object_id, opts)
+
+      {:error, {:remote_error, reason}} ->
+        {:error, reason}
 
       {:actor, true, verified_data} ->
         debug("it's an actor!")

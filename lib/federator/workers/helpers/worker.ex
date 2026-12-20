@@ -43,6 +43,11 @@ defmodule ActivityPub.Federator.Worker do
 
   def note(_no_job, _kind, _what), do: :ok
 
+  @doc "A failed fetch that is still remembered (`ActivityPub.Federator.Fetcher.cache_fetch_error/2`) reaches a job as `{:error, {:remote_error, reason}}`: it is read as the fetch gave it (`{:error, reason}`), so that gone from its origin is cancelled and no answer is retried, as when it was fetched now."
+  def unwrap_remembered_error({:error, {:remote_error, :not_found}}), do: {:error, :not_found}
+  def unwrap_remembered_error({:error, {:remote_error, reason}}), do: {:error, reason}
+  def unwrap_remembered_error(result), do: result
+
   defmacro __using__(opts) do
     caller_module = __CALLER__.module
     queue = Keyword.fetch!(opts, :queue)
@@ -65,7 +70,7 @@ defmodule ActivityPub.Federator.Worker do
         Logger.metadata(caller_class: :oban, queue: unquote(queue))
 
         try do
-          case perform_job(job) do
+          case ActivityPub.Federator.Worker.unwrap_remembered_error(perform_job(job)) do
             :ok ->
               :ok
 
@@ -76,31 +81,47 @@ defmodule ActivityPub.Federator.Worker do
               {:snooze, seconds}
 
             {:ok, :skip} ->
-              {:cancel, "Federation skipped"}
+              {:cancel, :skip}
 
             {:ok, :ignore} ->
-              {:cancel, "Federation ignored"}
+              {:cancel, :ignore}
 
             {:ok, _} = ok ->
               ok
 
             {:error, :skip} ->
-              {:cancel, "Federation skipped"}
+              {:cancel, :skip}
 
             {:error, :ignore} ->
-              {:cancel, "Federation ignored"}
+              {:cancel, :ignore}
 
-            # the id is stored already (a redelivery): retrying would find the same row
-            {:error, :already_exists} ->
-              {:cancel, "Federation skipped - the activity or object already exists"}
+            # a failure a retry would not change is cancelled with its code, which Federation Status writes out in the viewer's language:
+            # - `:already_exists`: the id is stored already (a redelivery), retrying would find the same row
+            # - `:not_deleted`: a `Delete` whose object its origin still serves, retrying re-fetches the same answer
+            # - `:not_found`: something the activity needs is gone or was never there (eg. the Undo of a boost we never stored, of a post its origin no longer serves)
+            # - `:wrong_id_host`, `:not_contained`, `:local_id_claimed`: a fetched document that breaks the rules of where it may come from, which the origin serves again
+            # - `:owner_change_not_allowed`: an edit that would hand the object to another owner
+            # - `:not_in_also_known_as`: a Move to an account that does not list the origin in `alsoKnownAs`
+            # - `:nothing_to_undo`: an Undo of something that was never stored here
+            # - `:not_public`: a boost of something not addressed to Public
+            {:error, code}
+            when code in [
+                   :already_exists,
+                   :not_deleted,
+                   :not_found,
+                   :wrong_id_host,
+                   :not_contained,
+                   :local_id_claimed,
+                   :owner_change_not_allowed,
+                   :not_in_also_known_as,
+                   :nothing_to_undo,
+                   :not_public
+                 ] ->
+              {:cancel, code}
 
-            # a `Delete` whose object its origin still serves: retrying re-fetches the same answer
-            {:error, :not_deleted} ->
-              {:cancel, "The origin still has the object, so the deletion could not be verified"}
-
-            # something the activity needs is gone or was never there (eg. the Undo of a boost we never stored, of a post its origin no longer serves): retrying finds the same nothing
-            {:error, :not_found} ->
-              {:cancel, "Not found"}
+            # a cancel that a caller on the way wrapped as an error (eg. with `Untangle.error/1`): retrying would get the same refusal
+            {:error, {:cancel, _} = cancel} ->
+              cancel
 
             # the remote refused us (401/403): one retry, in case the refusal was passing (eg. it held a stale copy of our key), then cancelled with the refusal as the reason, and announced as `[:activity_pub, :fetch, :refused]` so the app can report the ones that may be our bug
             {:error, reason} = error ->
@@ -114,25 +135,25 @@ defmodule ActivityPub.Federator.Worker do
                   signature_failed?: ActivityPub.Federator.Fetcher.signature_refused?(error)
                 })
 
-                {:cancel, "The remote refused the request: #{inspect(reason)}"}
+                {:cancel, {:remote_refused, inspect(reason)}}
               else
                 error
               end
 
             :skip ->
-              {:cancel, "Federation skipped"}
+              {:cancel, :skip}
 
             :ignore ->
-              {:cancel, "Federation ignored"}
+              {:cancel, :ignore}
 
             {:skip, reason} ->
-              {:cancel, "Federation skipped - #{reason}"}
+              {:cancel, {:skip, reason}}
 
             {:ignore, reason} ->
-              {:cancel, "Federation ignored - #{reason}"}
+              {:cancel, {:ignore, reason}}
 
             other ->
-              Untangle.error(other, "Unexpected return value from perform_job")
+              Untangle.error(other, "Unexpected return value from perform_job: #{inspect(other)}")
           end
         rescue
           e in ActivityPub.Federator.HTTP.RateLimitSnooze ->

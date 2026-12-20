@@ -365,7 +365,7 @@ defmodule ActivityPub.Actor do
 
         # a fetch of it failed a moment ago (`Fetcher.cache_fetch_error/1`), so don't ask again for each object naming it, eg. every post of a deleted account in an imported outbox
         case Object.get_cached(ap_id: ap_id) do
-          {:error, :remote_error} ->
+          {:error, {:remote_error, _}} ->
             {:error, :not_found}
 
           _ ->
@@ -770,8 +770,10 @@ defmodule ActivityPub.Actor do
          true = _already_fetched,
          authenticated
        ) do
-    # or a fetch of it failed a moment ago (`Fetcher.cache_fetch_error/1`), which this fetch has just answered
-    with {:error, not_held} when not_held in [:not_found, :remote_error] <-
+    # or a fetch of it failed a moment ago (`Fetcher.cache_fetch_error/2`), which this fetch has just answered
+    with {:error, not_held}
+         when not_held == :not_found or
+                (is_tuple(not_held) and elem(not_held, 0) == :remote_error) <-
            Object.get_cached(ap_id: id),
          #  don't have to do manually since it gets processed after fetch?
          {:ok, object} <- Object.prepare_data(data),

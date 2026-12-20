@@ -742,7 +742,7 @@ defmodule ActivityPub.Utils do
           {:error, :not_found}
 
         # a fetch error cached by `Fetcher.cache_fetch_error/1`, returned as the error it is rather than as `{:ok, error}`
-        {:ok, {:error, :remote_error} = cached_error} ->
+        {:ok, {:error, {:remote_error, _}} = cached_error} ->
           cached_error
 
         {:ok, object} ->

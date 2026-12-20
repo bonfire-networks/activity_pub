@@ -278,7 +278,7 @@ defmodule ActivityPubTest do
       actor = context[:actor1]
 
       # cannot unlike something that hasn't been liked
-      assert {:error, nil} = ActivityPub.unlike(%{actor: actor, object: object})
+      assert {:error, :nothing_to_undo} = ActivityPub.unlike(%{actor: actor, object: object})
 
       assert {:ok, like_activity} = ActivityPub.like(%{actor: actor, object: object})
 
@@ -345,7 +345,7 @@ defmodule ActivityPubTest do
     end
 
     test "a local unlike with no row is still refused", %{actor: actor, object: object} do
-      assert {:error, nil} = ActivityPub.unlike(%{actor: actor, object: object})
+      assert {:error, :nothing_to_undo} = ActivityPub.unlike(%{actor: actor, object: object})
     end
   end
 

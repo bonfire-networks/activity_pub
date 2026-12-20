@@ -1029,7 +1029,9 @@ defmodule ActivityPub.Federator.Fetcher do
             Cachex.put(
               :ap_object_cache,
               Utils.ap_cache_key(:ap_id, id),
-              {:error, {:remote_error, reason}}, expire: ttl)
+              {:error, {:remote_error, reason}},
+              expire: ttl
+            )
 
       _ ->
         nil

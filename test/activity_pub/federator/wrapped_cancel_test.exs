@@ -53,6 +53,7 @@ defmodule ActivityPub.Federator.WrappedCancelTest do
         :not_deleted,
         :nothing_to_undo,
         :not_public,
+        :not_allowed,
         :already_exists
       ] do
     test "the permanent refusal #{code} is cancelled with its code" do

@@ -93,8 +93,9 @@ defmodule ActivityPub do
       :ignore ->
         :ignore
 
+      # a filter (eg. an MRF policy or the host's blocks) refused it, and it will say the same on a retry: the worker cancels the job, and Federation Status writes the code out with the reason (the code stays a tag, as above)
       {:reject, reason} ->
-        {:error, {:rejected, reason}}
+        {:cancel, {:rejected, reason}}
 
       other ->
         error(other, "Error with the Create Activity")

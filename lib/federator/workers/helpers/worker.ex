@@ -104,6 +104,7 @@ defmodule ActivityPub.Federator.Worker do
             # - `:not_in_also_known_as`: a Move to an account that does not list the origin in `alsoKnownAs`
             # - `:nothing_to_undo`: an Undo of something that was never stored here
             # - `:not_public`: a boost of something not addressed to Public
+            # - `:not_allowed`: a fetch the activity needs was refused by our own rules on who we federate with (`ActivityPub.Safety.ORF`), which stay the same on a retry
             {:error, code}
             when code in [
                    :already_exists,
@@ -115,7 +116,8 @@ defmodule ActivityPub.Federator.Worker do
                    :owner_change_not_allowed,
                    :not_in_also_known_as,
                    :nothing_to_undo,
-                   :not_public
+                   :not_public,
+                   :not_allowed
                  ] ->
               {:cancel, code}
 

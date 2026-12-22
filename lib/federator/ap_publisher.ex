@@ -621,7 +621,7 @@ defmodule ActivityPub.Federator.APPublisher do
           end
         else
           # Look up the object's attributedTo and use that actor's shared outbox
-          actor = Map.get(object_data, "attributedTo") || Map.get(object_data, "actor")
+          actor = ActivityPub.Object.actor_id_from_data(object_data)
 
           if is_binary(actor) do
             case Actor.get_cached(ap_id: actor) do

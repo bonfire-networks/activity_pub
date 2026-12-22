@@ -50,6 +50,15 @@ defmodule ActivityPub.Federator.Transformer do
     {:ok, maybe_add_json_ld_header(data, type, opts)}
   end
 
+  # An `Accept`, `TentativeAccept` or `Reject` of an `Event` (an answer about attending it) keeps the event a bare id. Embedded, the event's `attributedTo` is its organiser rather than the sender, so a receiver that checks it against the signature (Friendica) distrusts the delivery and fetches the activity again, which it may not be allowed to. The answer to any other object (an `Invite`, a `Follow`, a `Join`) is embedded as before. One cached lookup of the object, which embedding it would make anyway
+  def prepare_outgoing(%{"type" => type, "object" => object} = data, opts)
+      when type in ["Accept", "TentativeAccept", "Reject"] and is_binary(object) do
+    case Object.get_cached(ap_id: object) do
+      {:ok, %{data: %{"type" => "Event"}}} -> {:ok, maybe_add_json_ld_header(data, :object, opts)}
+      _ -> {:ok, prepare_outgoing_with_object(data, opts)}
+    end
+  end
+
   # A `Remove` naming where it removes from as its `origin` (a group's removal of a member) keeps its `object`, the id of the `Join` that made the member, a bare id: the receiver looks it up by that URL, and embedding the stored Join would hand it a copy in the state we hold it
   def prepare_outgoing(%{"type" => "Remove", "origin" => _, "object" => object} = data, opts)
       when is_binary(object) do
@@ -472,7 +481,7 @@ defmodule ActivityPub.Federator.Transformer do
 
   def fix_object(%{} = object, options) do
     object
-    |> fix_actor()
+    |> fix_actor(options)
     |> fix_type(options)
     |> fix_url()
     |> fix_mfm_content()
@@ -605,16 +614,49 @@ defmodule ActivityPub.Federator.Transformer do
 
   def fix_openness(data), do: data
 
-  def fix_actor(data) do
+  @doc """
+  Sets `actor` to the one author of the object we can vouch for, and keeps `attributedTo` as it was sent (copying `actor` into it when it is missing).
+
+  The vouched author is `opts[:signed_by]` when the object names them (as `actor` or in `attributedTo`), else the first it names on the host of its `id`, and is moved to the front of an `attributedTo` list. With none, `actor` is the sent `actor` or first entry, for origin containment to refuse as it would.
+
+  Only `actor` is checked: the other `attributedTo` entries may name anyone, from any server, so must not be shown as authors on their word alone.
+  """
+  def fix_actor(data, opts \\ []) do
     actor =
-      data
-      |> Map.put_new("actor", data["attributedTo"])
-      |> Object.actor_id_from_data()
+      vouched_actor_id(data, opts[:signed_by]) ||
+        data
+        |> Map.put_new("actor", data["attributedTo"])
+        |> Object.actor_id_from_data()
 
     data
     |> Map.put("actor", actor)
-    |> Map.put("attributedTo", actor)
+    |> Map.put("attributedTo", put_actor_first(data["attributedTo"], actor))
   end
+
+  defp vouched_actor_id(data, signer) do
+    named =
+      (List.wrap(data["actor"]) ++ List.wrap(data["attributedTo"]))
+      |> Enum.map(&Object.get_ap_id/1)
+      |> Enum.reject(&is_nil/1)
+
+    if signer in named,
+      do: signer,
+      else: Enum.find(named, &same_authority?(&1, data["id"]))
+  end
+
+  defp same_authority?(actor_id, object_id) when is_binary(object_id),
+    do: Utils.authority(URI.parse(actor_id)) == Utils.authority(URI.parse(object_id))
+
+  defp same_authority?(_, _), do: false
+
+  defp put_actor_first(nil, actor), do: actor
+
+  defp put_actor_first(entries, actor) when is_list(entries) do
+    {actors, others} = Enum.split_with(entries, &(Object.get_ap_id(&1) == actor))
+    actors ++ others
+  end
+
+  defp put_actor_first(attributed_to, _actor), do: attributed_to
 
   def fix_in_reply_to(object, options \\ [])
 
@@ -1426,7 +1468,7 @@ defmodule ActivityPub.Federator.Transformer do
     # |> debug("with actors normalized")
 
     object =
-      fix_object(object, opts)
+      fix_object(object, keep_create_signer(data, opts))
       |> debug("normalized incoming object")
 
     actor_id =
@@ -1517,6 +1559,15 @@ defmodule ActivityPub.Federator.Transformer do
     else
       Utils.service_actor()
     end
+  end
+
+  # The signer may vouch as the object's author (`fix_actor/2`, which gives them an owner's say over it) only when it signed this `Create`: not a delivery signed by somebody else (a relay, say), nor one we made ourselves to hold a bare or fetched object, whatever signed what brought it.
+  defp keep_create_signer(%{} = create, opts) do
+    signed_this? =
+      opts[:signed_by] == Object.actor_id_from_data(create) and
+        not String.ends_with?(to_string(create["id"]), "#virtual_create_activity")
+
+    if signed_this?, do: opts, else: Keyword.delete(opts, :signed_by)
   end
 
   # FEP-fe34: an object's id has to be on the origin of its owner, or whoever's origin it is on could put words in the owner's mouth, whatever signed the delivery. Only an object embedded in a DELIVERY (one we fetched went through `Containment` when it was fetched), and only one that names its owner: one that names none is for the rules about objects with no author.
@@ -1637,10 +1688,23 @@ defmodule ActivityPub.Federator.Transformer do
 
   defp owner_ids(_), do: []
 
+  # For the copy we STORED, whose `actor` is the author we vouched for (`fix_actor/2`): `attributedTo` may list several, or name a group they posted for. A document naming no owner has none, whatever its `actor`.
+  defp stored_owner(data) do
+    if owner_ids(data) != [], do: Object.get_ap_id(data["actor"]) || embedded_owner(data)
+  end
+
+  # everyone with an owner's say over our stored copy: all `attributedTo` names, and its vouched author
+  defp stored_owner_ids(data) do
+    case owner_ids(data) do
+      [] -> []
+      owners -> Enum.uniq(owners ++ List.wrap(Object.get_ap_id(data["actor"])))
+    end
+  end
+
   # Whether a copy of an object that reached us in a delivery may take the place of the one we hold. Whose copy it is matters as much as how well it is vouched for (`ActivityPub.Safety.replaces?/3`): a copy of somebody's object, sent by somebody else, is not theirs to put in the place of what we hold, whatever its date, and a signature by an account that is not the object's author vouches for that account only.
   # So when a signature vouches for the copy (a proof, an LD signature, or the HTTP signature of the delivery), its signer has to be an owner of the object we hold (an `attributedTo` of the STORED copy, not of the incoming one, which names whom its sender likes). When nothing vouches for it, only a direct delivery that nobody signed as anyone else, by an owner, counts: one passed on by a relay says nothing about its owner. A copy we fetched ourselves (not delivered) is not judged here. An object that names no owner can be replaced by nobody.
   defp owner_may_replace?(%Object{data: stored}, sender_id, authenticated, signed_by, opts) do
-    owners = owner_ids(stored)
+    owners = stored_owner_ids(stored)
 
     cond do
       not delivered?(opts) ->
@@ -1773,15 +1837,54 @@ defmodule ActivityPub.Federator.Transformer do
     end
   end
 
-  # An `Accept` or `Reject` of an `Event` answers the event (going, or not going, as Friendica says it), not a `Follow` of ours: stored as the activity it is and handed to the adapter, which decides whether the event is one that takes answers
+  # An `Accept` or `Reject` of our `Join` of an `Event` answers our request to attend, one of an `Event` itself answers the event (going, or not going, as Friendica says it), and one of an `Invite` we sent answers that invitation: each is stored as the activity it is and handed to the adapter, which decides whether it is taken. Any other answers a `Follow` of ours
   def handle_incoming(
         %{"type" => type, "object" => object, "actor" => _actor} = data,
         opts
       )
       when type in ["Accept", "Reject"] do
-    if event?(object),
+    case our_join_of_event(object) do
+      {:ok, join} -> handle_answer_to_join(data, join, opts)
+      _ -> handle_other_answer(data, opts)
+    end
+  end
+
+  defp handle_other_answer(%{"object" => object} = data, opts) do
+    if event?(object) or our_invite?(object),
       do: maybe_handle_other_activity(data, opts),
       else: handle_answer_to_follow(data, opts)
+  end
+
+  # an `Invite` we sent, named by its id or given inline: what we hold decides, not the copy given
+  defp our_invite?(ref) do
+    with invite_id when is_binary(invite_id) <- Object.get_ap_id(ref),
+         {:ok, %Object{local: true, data: %{"type" => "Invite"}}} <-
+           Object.get_cached(ap_id: invite_id) do
+      true
+    else
+      _ -> false
+    end
+  end
+
+  # a `Join` we sent of an event we hold (`ref` names the `Join` by id, or is the `Join` inline)
+  defp our_join_of_event(ref) do
+    with join_id when is_binary(join_id) <- Object.get_ap_id(ref),
+         {:ok, %Object{local: true, data: %{"type" => "Join", "object" => joined}} = join} <-
+           Object.get_cached(ap_id: join_id),
+         event_id when is_binary(event_id) <- Object.get_ap_id(joined),
+         {:ok, %Object{data: %{"type" => "Event"}}} <- Object.get_cached(ap_id: event_id) do
+      {:ok, join}
+    else
+      _ -> :error
+    end
+  end
+
+  # who may answer for an event is the adapter's to say (its organisers can be more than the actor it is `attributedTo`), so no answer is judged here, and no state is marked on the `Join`. The `Join` is named by its id, so what we hold is read rather than the sender's copy of it
+  defp handle_answer_to_join(data, join, opts) do
+    data
+    |> Map.put("object", join.data["id"])
+    |> Map.put_new("to", List.wrap(join.data["actor"]))
+    |> maybe_handle_other_activity(opts)
   end
 
   # an event we hold, named by its id or given inline
@@ -2983,7 +3086,10 @@ defmodule ActivityPub.Federator.Transformer do
           url
 
         _ ->
-          case Object.get_ap_id(data["actor"]) || Object.get_ap_id(data["attributedTo"]) do
+          case Enum.find_value(
+                 List.wrap(data["actor"]) ++ List.wrap(data["attributedTo"]),
+                 &Object.get_ap_id/1
+               ) do
             owner when is_binary(owner) -> Utils.derived_id(owner, data)
             _ -> Utils.generate_object_id()
           end
@@ -3314,7 +3420,7 @@ defmodule ActivityPub.Federator.Transformer do
 
   # FEP-fe34, ownership transfer: a delivered `Update` may change who an object belongs to only when it was authenticated as the current owner and the new owner is on the same origin. Anything else keeps the object where it is.
   defp check_owner_change(%Object{data: stored}, updated, opts) do
-    old_owner = embedded_owner(stored)
+    old_owner = stored_owner(stored)
     new_owner = embedded_owner(updated)
 
     cond do
@@ -3376,7 +3482,7 @@ defmodule ActivityPub.Federator.Transformer do
   end
 
   defp deleted_by_authenticated_owner?(%Object{data: stored} = cached_object, data, opts) do
-    owner = embedded_owner(stored)
+    owner = stored_owner(stored)
 
     delivered?(opts) and is_binary(owner) and not Actor.actor?(cached_object) and
       Object.actor_id_from_data(data) == owner and opts[:signed_by] == owner and
@@ -3502,9 +3608,9 @@ defmodule ActivityPub.Federator.Transformer do
   end
 
   defp removal_by_someone_else?(data, object_id) do
-    with {:ok, %{data: %{"attributedTo" => authors}}} <- Object.get_cached(ap_id: object_id),
+    with {:ok, %{data: %{"attributedTo" => _} = stored}} <- Object.get_cached(ap_id: object_id),
          actor when is_binary(actor) <- Object.actor_from_data(data) do
-      actor not in Enum.map(List.wrap(authors), &Object.get_ap_id/1)
+      actor not in stored_owner_ids(stored)
     else
       _ -> false
     end

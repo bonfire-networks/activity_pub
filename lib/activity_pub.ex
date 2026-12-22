@@ -1015,23 +1015,31 @@ defmodule ActivityPub do
   def collection_owner_ap_id(target) do
     target_ap = Utils.ap_id(target)
 
+    embedded_owner = if is_map(target), do: attributed_owner(target)
+
     cond do
-      is_map(target) and is_binary(target["attributedTo"]) ->
-        target["attributedTo"]
+      embedded_owner ->
+        embedded_owner
 
       is_binary(target_ap) ->
-        case Object.get_cached(ap_id: target_ap) do
-          {:ok, %{data: %{"attributedTo" => owner}}} when is_binary(owner) ->
-            owner
+        stored_owner =
+          case Object.get_cached(ap_id: target_ap) do
+            {:ok, %{data: data}} -> attributed_owner(data)
+            _ -> nil
+          end
 
-          _ ->
-            minted_collection_owner_ap_id(target_ap)
-        end
+        stored_owner || minted_collection_owner_ap_id(target_ap)
 
       true ->
         nil
     end
   end
+
+  # the one owner of a document with an `attributedTo`, which may be a list
+  defp attributed_owner(%{"attributedTo" => attributed_to} = data) when not is_nil(attributed_to),
+    do: Object.actor_id_from_data(data)
+
+  defp attributed_owner(_), do: nil
 
   defp minted_collection_owner_ap_id(target_ap) do
     with {:ok, type, uuid} <- Utils.parse_collection_ap_id(target_ap),
@@ -1123,10 +1131,13 @@ defmodule ActivityPub do
     do: {:error, :already_deleted}
 
   def delete(
-        %{data: %{"id" => id, "attributedTo" => actor}} = object,
+        %{data: %{"id" => id, "attributedTo" => _}} = object,
         is_local?,
         opts
       ) do
+    # the one author (`actor` when set), as `attributedTo` may list several, or name the group it was posted for
+    actor = Object.actor_id_from_data(object.data)
+
     # A public object may have reached anyone, so its `Delete` is public, which sends it to all the actor's followers. One that was not public only reached who it was addressed to, so its `Delete` goes to them alone, plus who the caller adds in `bcc` (eg. the followers allowed to see it)
     public? = Utils.public?(object.data)
 
@@ -1352,7 +1363,7 @@ defmodule ActivityPub do
 
     # TODO: reconsider if likes should be public (would allow remote instances to calculate like counts)
     # For now, only send to the object author to avoid expensive fan-out to all followers
-    to = [object.data["attributedTo"] || object.data["actor"]]
+    to = [Object.actor_id_from_data(object.data)]
 
     cc =
       ((object.data["to"] || []) ++ (object.data["cc"] || []))
@@ -1500,11 +1511,11 @@ defmodule ActivityPub do
   # A group that has a parent (a topic or subgroup, which names it with `broader`) does address the author: a member on another server who follows the group but not the topic would otherwise never get the post back, and their server could not file it under its copy of the topic. Other members there still don't get it.
   defp boost_cc(%{data: %{"type" => "Group", "broader" => broader}}, object)
        when is_binary(broader) and broader != "",
-       do: [object.data["attributedTo"] || object.data["actor"]]
+       do: [Object.actor_id_from_data(object.data)]
 
   defp boost_cc(%{data: %{"type" => "Group"}}, _object), do: []
 
-  defp boost_cc(_actor, object), do: [object.data["attributedTo"] || object.data["actor"]]
+  defp boost_cc(_actor, object), do: [Object.actor_id_from_data(object.data)]
 
   # The 171b/context of the announced activity, which may carry it itself or only on its inner object.
   defp announced_context(%{"context" => context}) when is_binary(context), do: context
@@ -1881,14 +1892,7 @@ defmodule ActivityPub do
        ) do
     object_id = extract_object_id(object)
 
-    object_actor =
-      case object do
-        %{data: %{"attributedTo" => id}} -> id
-        %{"attributedTo" => id} -> id
-        %{data: %{"actor" => id}} -> id
-        %{"actor" => id} -> id
-        _ -> nil
-      end
+    object_actor = if is_map(object), do: Object.actor_id_from_data(object)
 
     instrument_data =
       case instrument do

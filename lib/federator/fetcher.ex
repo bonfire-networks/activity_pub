@@ -354,7 +354,8 @@ defmodule ActivityPub.Federator.Fetcher do
 
     incoming =
       data
-      |> Transformer.fix_object(opts)
+      # nobody signed a `Create` of a fetched copy, so its author goes by the host of its id
+      |> Transformer.fix_object(Keyword.delete(opts, :signed_by))
       # what we gave the stored copy when the origin's had none, as `Object.insert` would
       |> Map.put_new("published", stored_data["published"])
       |> keep_stored_edit_history(stored_data)
@@ -534,7 +535,7 @@ defmodule ActivityPub.Federator.Fetcher do
   defp handle_fetched(%{data: data}, opts), do: handle_fetched(data, opts)
 
   defp handle_fetched(data, opts) do
-    debug(data, "data")
+    # debug(data, "data")
 
     opts =
       opts
@@ -542,6 +543,8 @@ defmodule ActivityPub.Federator.Fetcher do
       |> maybe_mark_fetched(data)
       |> maybe_with_author_signature(data)
       |> debug("opts")
+
+    id = data["id"]
 
     with {:ok, object} <- Transformer.handle_incoming(data, opts) |> debug("handled") do
       #  :ok <- check_if_public(object.public) do # huh?
@@ -600,6 +603,12 @@ defmodule ActivityPub.Federator.Fetcher do
         %{data: %{"type" => "Create"}, object: %{id: _}} = created ->
           {:ok, created_object(created)}
 
+        # a `Create` of the very document we asked for, naming it by id: the caller wants the document. A fetched `Create` is returned as it is
+        %{data: %{"type" => "Create", "object" => ref}} = created ->
+          if Object.get_ap_id(ref) == id,
+            do: {:ok, created_object(created)},
+            else: {:ok, created}
+
         _ ->
           {:ok, object}
       end
@@ -610,7 +619,7 @@ defmodule ActivityPub.Federator.Fetcher do
   end
 
   @doc """
-  The object a stored `Create` is about, with the `Create`'s pointer (what the adapter made of it): what storing an object returns, as a standalone object is stored inside a virtual `Create` (`Transformer.handle_incoming/2`). Anything else is returned as it is.
+  The object a stored `Create` is about, with the `Create`'s pointer (what the adapter made of it): what storing an object returns, as a standalone object is stored inside a virtual `Create` (`Transformer.handle_incoming/2`). A `Create` that only names its object by id (one we already held, eg. ingested while its own thread `context` was being fetched) is followed to the stored object. Anything else is returned as it is, as is a `Create` whose object we don't hold.
   """
   # TODO: a fetch of an ACTIVITY's id (a `Create` URL) also gets the object inside it rather than the activity asked for, as this cannot tell a virtual `Create` from a real one
   def created_object(
@@ -624,6 +633,16 @@ defmodule ActivityPub.Federator.Fetcher do
     object
     |> Utils.maybe_put(:pointer_id, created_pointer_id || Utils.uid(created_pointer))
     |> Utils.maybe_put(:pointer, created_pointer)
+  end
+
+  def created_object(%{data: %{"type" => "Create", "object" => ref}} = activity) do
+    with ap_id when is_binary(ap_id) <- Object.get_ap_id(ref),
+         {:ok, %Object{} = object} <- Object.get_cached(ap_id: ap_id) do
+      # its pointer is the one on its own row, which is where the adapter links it
+      object
+    else
+      _ -> activity
+    end
   end
 
   def created_object(other), do: other

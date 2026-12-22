@@ -319,6 +319,8 @@ defmodule ActivityPub.C2S do
     nested_actors = if is_map(object), do: [object["actor"], object["attributedTo"]], else: []
 
     ([activity["actor"], activity["attributedTo"]] ++ nested_actors)
+    |> Enum.flat_map(&List.wrap/1)
+    |> Enum.map(&ActivityPub.Object.get_ap_id/1)
     |> Enum.filter(&is_binary/1)
     |> Enum.all?(&authenticated_as?(current_actor, &1))
   end

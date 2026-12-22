@@ -122,6 +122,21 @@ defmodule ActivityPub.Web.Plugs.HTTPSignaturePlugTest do
       assert conn.resp_body =~ "Please include an HTTP Signature"
     end
 
+    # Friendica retries a refused fetch with a signature only when the refusal is JSON (as Mastodon's is) or a 404
+    test "refuses an unsigned fetch of an object with a JSON body" do
+      conn =
+        build_conn(:get, "/pub/objects/01ARZ3NDEKTSV4RRFFQ69G5FAV")
+        |> put_format("activity+json")
+        |> HTTPSignaturePlug.call(%{})
+        |> EnsureHTTPSignaturePlug.call(%{})
+
+      assert conn.halted
+      assert conn.status == 401
+      assert [content_type] = get_resp_header(conn, "content-type")
+      assert content_type =~ "application/json"
+      assert Jason.decode!(conn.resp_body)["error"] =~ "Please include an HTTP Signature"
+    end
+
     test "does nothing for non-ActivityPub content types", %{conn: conn} do
       conn =
         conn

@@ -362,7 +362,7 @@ defmodule ActivityPub.Web.ActivityPubControllerTest do
     #     |> put_req_header("accept", "application/activity+json")
     #     |> get("#{Utils.ap_base_url()}/objects/#{uuid}")
 
-    #   assert "Not found" == json_response(conn2, :not_found)
+    #   assert "Not Found" == json_response(conn2, :not_found)
     # end
   end
 
@@ -512,7 +512,7 @@ defmodule ActivityPub.Web.ActivityPubControllerTest do
     #     |> put_req_header("accept", "application/activity+json")
     #     |> get("#{Utils.ap_base_url()}/objects/#{uuid}")
 
-    #   assert "Not found" == json_response(conn2, :not_found)
+    #   assert "Not Found" == json_response(conn2, :not_found)
     # end
   end
 

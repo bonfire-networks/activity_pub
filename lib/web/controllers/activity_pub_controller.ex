@@ -389,7 +389,7 @@ defmodule ActivityPub.Web.ActivityPubController do
     else
       e ->
         error(e, "Invalid collection")
-        Utils.error_json(conn, "Not found", 404)
+        Utils.error_json(conn, "Not Found", 404)
     end
   end
 

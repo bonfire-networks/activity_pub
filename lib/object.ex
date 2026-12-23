@@ -1735,6 +1735,23 @@ defmodule ActivityPub.Object do
   def undone?(_activity_id, _actor), do: false
 
   #### Block-related helpers
+  @doc "The latest `Block` of `blocked` made on behalf of `target` (an AP id), whoever made it, as a group's ban may be lifted by another of its moderators. Who may lift it is for the adapter to check. Reads the `Block`s of that person through the index on the object id."
+  def fetch_latest_block_on_behalf_of(%{data: %{"id" => blocked_id}}, target)
+      when is_binary(target) do
+    query =
+      from(
+        activity in Object,
+        where: object_id_of(activity.data) == ^blocked_id,
+        where: target_of(activity) == ^target,
+        order_by: [fragment("? desc nulls last", activity.inserted_at)],
+        limit: 1
+      )
+      |> Queries.by_type("Block")
+
+    one(query)
+  end
+
+  @doc "The latest `Block` of `blocked` that is the `blocker`'s own. One they made on behalf of a `target` (a group's ban) is not: see `fetch_latest_block_on_behalf_of/2`."
   def fetch_latest_block(%{data: %{"id" => blocker_id}}, %{
         data: %{"id" => blocked_id}
       }) do
@@ -1742,6 +1759,7 @@ defmodule ActivityPub.Object do
       from(
         activity in Object,
         where: object_id_of(activity.data) == ^blocked_id,
+        where: is_nil(target_of(activity)),
         order_by: [fragment("? desc nulls last", activity.inserted_at)],
         limit: 1
       )

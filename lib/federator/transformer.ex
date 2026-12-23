@@ -1759,6 +1759,16 @@ defmodule ActivityPub.Federator.Transformer do
 
   defp stored_create_of(object, _activity_id), do: Object.get_activity_for_object_ap_id(object)
 
+  # what the adapter made of the object, as linked on its own row: `nil` when it has no row or the row is not linked
+  defp object_pointer_id(object) do
+    with ap_id when is_binary(ap_id) <- Object.get_ap_id(object),
+         {:ok, %Object{pointer_id: pointer_id}} <- Object.get_cached(ap_id: ap_id) do
+      pointer_id
+    else
+      _ -> nil
+    end
+  end
+
   defp handle_incoming_create(data, object, actor, opts) do
     params = %{
       activity_id: data["id"],
@@ -1789,18 +1799,29 @@ defmodule ActivityPub.Federator.Transformer do
         :skip
 
       %Object{pointer_id: nil} = activity ->
-        debug(
-          activity,
-          "a Create for this Object already exists, but not in the Adapter, so pass it there now"
-        )
+        with :ok <- maybe_replace_object(object, actor, opts) do
+          # the pointer is normally on the object's own row, not on its `Create`'s
+          case object_pointer_id(object) do
+            nil ->
+              debug(
+                activity,
+                "a Create for this Object already exists, but not in the Adapter, so pass it there now"
+              )
 
-        with :ok <- maybe_replace_object(object, actor, opts),
-             {:ok, adapter_object} <-
-               Adapter.maybe_handle_activity(
-                 Map.put(activity, :data, Map.merge(activity.data, %{"object" => object})),
-                 opts
-               ) do
-          {:ok, Map.put(activity, :pointer, adapter_object)}
+              with {:ok, adapter_object} <-
+                     Adapter.maybe_handle_activity(
+                       Map.put(activity, :data, Map.merge(activity.data, %{"object" => object})),
+                       opts
+                     ) do
+                {:ok, Map.put(activity, :pointer, adapter_object)}
+              end
+
+            pointer_id ->
+              debug("a Create for this Object already exists, and the Adapter has the object")
+
+              # the caller still learns what the adapter made of the object
+              {:ok, %{activity | pointer_id: pointer_id}}
+          end
         end
 
       %Object{} = activity ->
@@ -2440,17 +2461,33 @@ defmodule ActivityPub.Federator.Transformer do
   # * a post we HOLD: the relayer is named in the `audience` of our copy (what the relay writes into the activity proves nothing, as it can name itself): `:group`, else `:not_group`
   # * a `Create` or an `Update` of a post we do not hold (an `Update` would otherwise make the post, under its id, from the relayer's word alone): `:group` only when the relayer is a Group (as we have it cached), named in the `audience` of the post it carries, and followed by an actor of ours, which is a group we chose to join. Anybody else (an ordinary actor, or a group nobody here follows, which anyone can run) is `:unheld_not_group`: what it says about the post is its own word. The checks run from the cheapest, and the one query comes last: no fetch, no list loaded
   # * any other relayed activity about a post we do not hold: `:group`, as before (the 1b12 trade-off)
+  # * a `Block` with a `target`: a moderation action of that group, not about a post, so `:group` only when the relayer is the `target`, whether or not we hold whoever is blocked. Whether whoever blocked moderates the group is for the adapter to check
+  # * an `Undo` of such a `Block`, whether the `Undo` carries it or names it by id: the same, or anyone could lift a group's ban. The `target` is the one of the copy we hold, and only that of the carried `Block` when we don't hold it
+  # * an `Undo` of something we do not hold that is a `Block` with no `target` (a person's own block is no group's action), or that is named by its id alone (which doesn't say what is undone): `:not_group`, so the origin is asked for the `Undo` itself. The limitation: a real relayed `Undo` by id of something we don't hold (eg. a pruned like) is dropped when its origin doesn't serve it
   # `container?`: the relayer added the activity to its own container (FEP-171b), which is how that family names its group, in place of the `audience` of the post
+  defp relayer_standing(%{"type" => "Block", "target" => target}, relayer, _container?)
+       when not is_nil(target),
+       do: if(relayer_among?(relayer, target), do: :group, else: :not_group)
+
   defp relayer_standing(inner_activity, relayer, container?) do
     case Object.get_cached(ap_id: Object.get_ap_id(inner_activity["object"])) do
       {:ok, %Object{data: stored}} ->
-        if is_binary(relayer) and
-             relayer in Enum.map(List.wrap(stored["audience"]), &Object.get_ap_id/1),
-           do: :group,
-           else: :not_group
+        if relayer_among?(relayer, groups_of_held(inner_activity, stored)),
+          do: :group,
+          else: :not_group
 
       _ ->
         case inner_activity do
+          %{"type" => "Undo", "object" => %{"type" => "Block", "target" => target}}
+          when not is_nil(target) ->
+            if relayer_among?(relayer, target), do: :group, else: :not_group
+
+          %{"type" => "Undo", "object" => %{"type" => "Block"}} ->
+            :not_group
+
+          %{"type" => "Undo", "object" => undone_id} when is_binary(undone_id) ->
+            :not_group
+
           %{"type" => type, "object" => %{"id" => id} = embedded}
           when type in ["Create", "Update"] and is_binary(id) ->
             if followed_group_naming_in_audience?(relayer, embedded, container?),
@@ -2462,6 +2499,16 @@ defmodule ActivityPub.Federator.Transformer do
         end
     end
   end
+
+  # the group(s) whose relay counts for an activity about something we hold
+  defp groups_of_held(%{"type" => "Undo"}, %{"type" => "Block", "target" => target})
+       when not is_nil(target),
+       do: target
+
+  defp groups_of_held(_inner_activity, stored), do: stored["audience"]
+
+  defp relayer_among?(relayer, groups),
+    do: is_binary(relayer) and relayer in Enum.map(List.wrap(groups), &Object.get_ap_id/1)
 
   defp followed_group_naming_in_audience?(relayer, embedded, container?)
        when is_binary(relayer) do
@@ -2878,6 +2925,7 @@ defmodule ActivityPub.Federator.Transformer do
              %{
                actor: blocker,
                object: blocked,
+               target: target,
                activity_id: data["id"],
                local: local?(opts)
              },

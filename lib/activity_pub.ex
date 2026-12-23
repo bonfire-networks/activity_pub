@@ -809,8 +809,8 @@ defmodule ActivityPub do
   #         local :: boolean
   #       ) :: {:ok, Object.t()} | {:error, any()}
   def unblock(%{actor: blocker, object: blocked} = params, opts \\ []) do
-    # only a block we hold can be undone: an `Undo` of nothing is not stored
-    with %Object{} = block_activity <- Object.fetch_latest_block(blocker, blocked),
+    # only a block we hold can be undone: an `Undo` of nothing is not stored. With a `target` given, it is the `Block` made on its behalf, which may be another actor's; without, the blocker's own
+    with %Object{} = block_activity <- held_block(blocker, blocked, Map.get(params, :target)),
          unblock_data <-
            incoming_activity(opts) ||
              make_unblock_data(
@@ -835,6 +835,11 @@ defmodule ActivityPub do
       other -> other
     end
   end
+
+  defp held_block(blocker, blocked, nil), do: Object.fetch_latest_block(blocker, blocked)
+
+  defp held_block(_blocker, blocked, target),
+    do: Object.fetch_latest_block_on_behalf_of(blocked, target)
 
   @doc """
   Generates and federates an `Add` activity adding `object` to the collection `target`.

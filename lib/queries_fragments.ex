@@ -22,6 +22,17 @@ defmodule ActivityPub.Queries.Fragments do
     end
   end
 
+  @doc "The `target` of the activity in a row, given the row's binding: from `data`, else from `data_received`, as for `context_of/1`. Not indexed."
+  defmacro target_of(row) do
+    quote do
+      fragment(
+        "coalesce((?)->>'target', (?)->>'target')",
+        field(unquote(row), :data),
+        field(unquote(row), :data_received)
+      )
+    end
+  end
+
   @doc "Everyone an activity is addressed to, `to`, `cc`, `bto`, `bcc` and `audience`, as one jsonb array, for one test (`?`) in place of five. A field that is a lone string, as `audience` often is, becomes one element; a missing one adds nothing."
   defmacro recipients(data) do
     quote do

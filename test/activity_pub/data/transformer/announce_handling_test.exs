@@ -414,6 +414,37 @@ defmodule ActivityPub.Federator.Transformer.AnnounceHandlingTest do
       end)
     end
 
+    test "a relay about a post we hold, by a group that is not the post's, is refused unless its origin confirms it" do
+      %{data: data, object_id: object_id, inner_object: inner} = relayed_announce()
+      author_id = inner["attributedTo"]
+
+      Tesla.Mock.mock(fn _ -> %Tesla.Env{status: 404, body: ""} end)
+      assert {:ok, _} = Transformer.handle_incoming(data)
+      assert %Object{} = Object.get_cached!(ap_id: object_id)
+
+      lock = fn relayer, n ->
+        %{
+          "type" => "Announce",
+          "id" => "#{relayer}/activities/announce/lock/#{n}",
+          "actor" => relayer,
+          "to" => ["https://www.w3.org/ns/activitystreams#Public"],
+          "object" => %{
+            "type" => "Lock",
+            "id" => "#{author_id}/activities/lock/#{n}",
+            "actor" => author_id,
+            "object" => object_id,
+            "to" => ["https://www.w3.org/ns/activitystreams#Public"]
+          }
+        }
+      end
+
+      assert {:error, _} =
+               Transformer.handle_incoming(lock.(followed_group().data["id"], 1))
+
+      assert {:ok, _} = Transformer.handle_incoming(lock.(data["actor"], 2)),
+             "control: the post's own group relaying the same is accepted"
+    end
+
     test "refuses an inlined activity forged from another origin" do
       group = insert(:actor)
       author = insert(:actor)

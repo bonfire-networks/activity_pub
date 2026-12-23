@@ -808,7 +808,11 @@ defmodule ActivityPub.Object do
     # so fields not present in the update payload are preserved (e.g. `replies`, `attributedTo`,
     # `published`). Without this a partial Update would replace `data` wholesale. See #1930.
     new_data = Map.get(attrs, :data) || Map.get(attrs, "data") || %{}
-    merged = Map.merge(object.data || %{}, new_data)
+
+    merged =
+      (object.data || %{})
+      |> drop_unstated_quote_authorization(object, new_data)
+      |> Map.merge(new_data)
 
     # the original the row keeps from now on, when one is given (`nil` drops it, see `keep_received/2`)
     original = Map.take(attrs, [:data_received])
@@ -817,6 +821,13 @@ defmodule ActivityPub.Object do
     |> cast(Map.put(original, :data, merged), [:data, :data_received])
     |> common_changeset()
   end
+
+  # A new version of a remote post that states its tags (where its quote is) but no authorization for the quote no longer has one, so the one we hold must not be kept as a field the update left out
+  defp drop_unstated_quote_authorization(data, %{local: false}, %{"tag" => _} = new_data)
+       when not is_map_key(new_data, "quoteAuthorization"),
+       do: Map.delete(data, "quoteAuthorization")
+
+  defp drop_unstated_quote_authorization(data, _object, _new_data), do: data
 
   # A row with an original (`data_received`) holds in `data` only what changed from it, normalisation's and our own (a reply count, poll votes), with the fields queries read (`always_in_patch/1`). Callers write `data` whole and it is made a patch here, so no write leaves a whole `data` beside an original, which a load would merge with it, bringing back what was taken out.
   defp patch_over_received(changeset) do
@@ -1211,10 +1222,24 @@ defmodule ActivityPub.Object do
     |> Utils.maybe_put(map, field, ...)
   end
 
+  def make_tombstone(object, deleted \\ DateTime.utc_now())
+
+  # a remote quote authorization that was revoked still says which quote it was for, as the adapter has to find that quote
   def make_tombstone(
-        %{data: %{"id" => id, "type" => type} = _data},
-        deleted \\ DateTime.utc_now()
+        %{local: false, data: %{"id" => id, "type" => "QuoteAuthorization" = type} = data},
+        deleted
       ) do
+    data
+    |> Map.take(["interactingObject", "interactionTarget"])
+    |> Map.merge(%{
+      "id" => id,
+      "formerType" => type,
+      "deleted" => deleted,
+      "type" => "Tombstone"
+    })
+  end
+
+  def make_tombstone(%{data: %{"id" => id, "type" => type} = _data}, deleted) do
     %{
       "id" => id,
       "formerType" => type,
@@ -1555,7 +1580,8 @@ defmodule ActivityPub.Object do
       e ->
         case get_pending_follow(followed, to) do
           %Object{} = activity -> {:ok, activity}
-          _ -> error(e, "Could not find a matching follow")
+          # without a label, which `error/2` would return instead of the reason the worker goes by (eg. `:not_found`, which it does not retry)
+          _ -> error(e)
         end
     end
   end

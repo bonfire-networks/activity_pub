@@ -49,6 +49,21 @@ defmodule ActivityPub.Federator.Transformer.QuoteHandlingTest do
       assert tag["rel"] == @quote_rel
     end
 
+    test "a FEP-044f quote is told apart from the older conventions, also when fixed twice" do
+      note = %{
+        "type" => "Note",
+        "quote" => @quoted,
+        "quoteUrl" => @quoted,
+        "_misskey_quote" => @quoted
+      }
+
+      fixed = Transformer.fix_quote(note)
+      assert [%{"rel" => "https://w3id.org/fep/044f#quote"}] = quote_tags(fixed, @quoted)
+
+      fixed_again = Transformer.fix_quote(fixed)
+      assert [%{"rel" => "https://w3id.org/fep/044f#quote"}] = quote_tags(fixed_again, @quoted)
+    end
+
     test "a recursive quote is tagged without fetching (fetch recursion is bounded elsewhere)" do
       note =
         "fixtures/misskey/recursive_quote.json"

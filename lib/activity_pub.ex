@@ -1934,28 +1934,42 @@ defmodule ActivityPub do
     quoted_object_id = extract_object_id(quoted_object)
 
     if quote_post_ap_id && quoted_object_id do
-      activity_id =
+      get_or_authorize_quote(
+        actor,
+        quoted_object_id,
+        quote_post_ap_id,
         "#{quoted_object_id}_authorization_#{Utils.hash(quote_post_ap_id)}"
-        |> debug("quote authorization activity_id")
-
-      # Check if authorization already exists
-      case Object.get_cached(ap_id: activity_id) do
-        {:ok, existing_auth} ->
-          debug(existing_auth, "Existing quote authorization found")
-          {:ok, existing_auth}
-
-        {:error, :not_found} ->
-          debug("Create new authorization")
-
-          authorize_quote(%{
-            actor: actor,
-            quote_post_ap_id: quote_post_ap_id,
-            quoted_object_ap_id: quoted_object_id,
-            activity_id: activity_id
-          })
-      end
+      )
     else
       err("Invalid object IDs for quote authorization")
+    end
+  end
+
+  # `nth` counts the authorizations given for the same quote: one that was revoked stays deleted under its id, so approving the quote again needs another id
+  defp get_or_authorize_quote(actor, quoted_object_id, quote_post_ap_id, base_id, nth \\ 1) do
+    activity_id =
+      if(nth == 1, do: base_id, else: "#{base_id}_#{nth}")
+      |> debug("quote authorization activity_id")
+
+    # Check if authorization already exists
+    case Object.get_cached(ap_id: activity_id) do
+      {:ok, existing_auth} ->
+        if Object.is_deleted?(existing_auth) do
+          get_or_authorize_quote(actor, quoted_object_id, quote_post_ap_id, base_id, nth + 1)
+        else
+          debug(existing_auth, "Existing quote authorization found")
+          {:ok, existing_auth}
+        end
+
+      {:error, :not_found} ->
+        debug("Create new authorization")
+
+        authorize_quote(%{
+          actor: actor,
+          quote_post_ap_id: quote_post_ap_id,
+          quoted_object_ap_id: quoted_object_id,
+          activity_id: activity_id
+        })
     end
   end
 

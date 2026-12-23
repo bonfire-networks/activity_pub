@@ -683,12 +683,16 @@ defmodule ActivityPub.Federator.Transformer do
 
   def fix_in_reply_to(object, _options), do: object
 
+  @fep_044f_quote_rel "https://w3id.org/fep/044f#quote"
+  @misskey_quote_rel "https://misskey-hub.net/ns#_misskey_quote"
+
+  # The field a quote came in is dropped, so the `rel` of its tag says which kind it was: FEP-044f's for `quote` (whose sender knows about quote authorizations), Misskey's for all the older conventions
   def fix_quote(object, options \\ [])
 
   def fix_quote(%{"quote" => quote_url} = object, options) when is_binary(quote_url) do
     object
     |> Map.delete("quote")
-    |> add_quote_tag(quote_url, options)
+    |> add_quote_tag(quote_url, Keyword.put(options, :quote_rel, @fep_044f_quote_rel))
   end
 
   def fix_quote(%{"quoteUrl" => quote_url} = object, options) when is_binary(quote_url) do
@@ -715,27 +719,23 @@ defmodule ActivityPub.Federator.Transformer do
     |> add_quote_tag(quote_url, options)
   end
 
-  # Bridgy Fed (atproto/Bluesky) and similar bridges express the quote ONLY as a FEP-e232 `tag`
-  # Link with an ld+json mediaType (and a `RE: <url>` name) but WITHOUT a recognised quote `rel`.
-  # Without this, the bare Link isn't seen as a quote and is rendered as a (broken) duplicate
-  # link-preview card. Promote it to a proper quote tag. (Objects that also carry a top-level
-  # quote field never reach here — those clauses match first.)
-  def fix_quote(%{"tag" => tags} = object, options) when is_list(tags) do
-    case Enum.find(tags, &bare_ld_json_quote_link?/1) do
-      %{"href" => quote_url} when is_binary(quote_url) ->
-        add_quote_tag(object, quote_url, options)
-
-      _ ->
-        object
-    end
-  end
+  # A FEP-e232 `tag` Link to an AP object with no quote `rel` only links to it, so it is left as it is, for the adapter to treat as it does a link in the text. (Bridgy Fed sends one too, next to a `quoteUrl`, which the clauses above match.)
+  # def fix_quote(%{"tag" => tags} = object, options) when is_list(tags) do
+  #   case Enum.find(tags, &bare_ld_json_quote_link?/1) do
+  #     %{"href" => quote_url} when is_binary(quote_url) ->
+  #       add_quote_tag(object, quote_url, options)
+  #
+  #     _ ->
+  #       object
+  #   end
+  # end
 
   def fix_quote(object, _options), do: object
 
   # rels used by the various quote conventions (FEP-044f, Misskey, Fedibird, Mastodon)
   @quote_link_rels [
-    "https://w3id.org/fep/044f#quote",
-    "https://misskey-hub.net/ns#_misskey_quote",
+    @fep_044f_quote_rel,
+    @misskey_quote_rel,
     "quote",
     "http://fedibird.com/ns#quoteUri"
   ]
@@ -747,10 +747,10 @@ defmodule ActivityPub.Federator.Transformer do
 
   # a `Link` that points to an AS2/ld+json object (i.e. a quote reference) but carries no
   # recognised quote `rel` — e.g. Bridgy Fed's bare quote Link
-  defp bare_ld_json_quote_link?(%{"type" => "Link", "href" => href} = tag) when is_binary(href),
-    do: ld_json_media_type?(tag["mediaType"]) and tag["rel"] not in @quote_link_rels
-
-  defp bare_ld_json_quote_link?(_), do: false
+  # defp bare_ld_json_quote_link?(%{"type" => "Link", "href" => href} = tag) when is_binary(href),
+  #   do: ld_json_media_type?(tag["mediaType"]) and tag["rel"] not in @quote_link_rels
+  #
+  # defp bare_ld_json_quote_link?(_), do: false
 
   # any `Link` (rel-tagged or bare ld+json) pointing at the same quoted object
   defp quote_link_to?(%{"type" => "Link", "href" => href} = tag, quote_url)
@@ -759,11 +759,19 @@ defmodule ActivityPub.Federator.Transformer do
 
   defp quote_link_to?(_, _), do: false
 
-  defp add_quote_tag(object, quote_url, _options) when is_binary(quote_url) do
+  defp add_quote_tag(object, quote_url, options) when is_binary(quote_url) do
+    # an object fixed twice has only its older fields left the second time, so a tag that says FEP-044f stays one
+    fep_044f? =
+      options[:quote_rel] == @fep_044f_quote_rel or
+        Enum.any?(
+          List.wrap(object["tag"]),
+          &(quote_link_to?(&1, quote_url) and &1["rel"] == @fep_044f_quote_rel)
+        )
+
     quote_tag = %{
       "type" => "Link",
       "mediaType" => "application/ld+json; profile=\"https://www.w3.org/ns/activitystreams\"",
-      "rel" => "https://misskey-hub.net/ns#_misskey_quote",
+      "rel" => if(fep_044f?, do: @fep_044f_quote_rel, else: @misskey_quote_rel),
       "href" => quote_url
     }
 
@@ -1436,7 +1444,8 @@ defmodule ActivityPub.Federator.Transformer do
       ActivityPub.flag(params, as_received(opts, data))
     else
       e ->
-        err(e, "Could not handle incoming Flag")
+        # no label, to keep the reason the worker goes by (as for a `QuoteRequest`)
+        error(e)
     end
   end
 
@@ -1962,7 +1971,8 @@ defmodule ActivityPub.Federator.Transformer do
             handle_interaction_approval(data, opts)
 
           _ ->
-            error(e, "Could not handle incoming Accept")
+            # no label, to keep the reason the worker goes by (as for a `QuoteRequest`)
+            error(e)
         end
     end
   end
@@ -2024,7 +2034,8 @@ defmodule ActivityPub.Federator.Transformer do
         cancel
 
       e ->
-        error(e, "Could not handle incoming Reject")
+        # no label, to keep the reason the worker goes by (as for a `QuoteRequest`)
+        error(e)
     end
   end
 
@@ -2690,6 +2701,8 @@ defmodule ActivityPub.Federator.Transformer do
          true <-
            not ActivityPub.Safety.older?(object, cached_object.data) ||
              {:cancel, "An Update carrying an older version of the object than the one we hold"},
+         # a quote is stored as a tag, so an edit that states its tags (Mastodon always does) would drop the quote if its own weren't made one, as `fix_object/2` does for a `Create`
+         object = object |> fix_quote(opts) |> drop_stale_signatures(object),
          # after the checks, so an `Update` that is refused leaves nothing behind
          object = ingest_nested_objects(object, data, opts) do
       ActivityPub.update(
@@ -2770,7 +2783,8 @@ defmodule ActivityPub.Federator.Transformer do
            |> debug("processed/saved incoming quote request") do
       {:ok, activity}
     else
-      e -> err(e, "invalid data for incoming quote request")
+      # without a label, which `error/2` would return instead of the reason: the worker needs it to know whether to cancel (eg. `:already_exists`, when it is delivered again) or retry (eg. a fetch that timed out)
+      e -> error(e)
     end
   end
 
@@ -3709,7 +3723,8 @@ defmodule ActivityPub.Federator.Transformer do
         error("S2S Block rejected: blocker should not be local")
 
       e ->
-        error(e, "Could not process S2S block on behalf of #{target}")
+        # no label, to keep the reason the worker goes by (as for a `QuoteRequest`)
+        error(e)
     end
   end
 
@@ -3733,7 +3748,8 @@ defmodule ActivityPub.Federator.Transformer do
         error("S2S Block rejected: blocker should not be local")
 
       e ->
-        error(e, "Could not process S2S block")
+        # no label, to keep the reason the worker goes by (as for a `QuoteRequest`)
+        error(e)
     end
   end
 end

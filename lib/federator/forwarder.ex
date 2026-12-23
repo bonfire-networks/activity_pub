@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 defmodule ActivityPub.Federator.Forwarder do
   @moduledoc """
-  Inbox forwarding (ActivityPub 7.1.2): a reply that reaches us in one of our users' threads is passed on to their followers on other servers, who would otherwise see the post but not the conversation under it. So are an `Update` and a `Delete` of such a reply.
+  Inbox forwarding (ActivityPub 7.1.2): a reply that reaches us in one of our users' threads is passed on to their followers on other servers, who would otherwise see the post but not the conversation under it. So are an `Update` and a `Delete` of such a reply, and the `Delete` of a quote authorization that one of our users' posts was given (FEP-044f), so that those who got the post learn that its quote is no longer approved.
 
   Only what its author signed (an FEP-8b32 proof, or an LD signature) and that holds, since it is passed on exactly as it reached us and a receiver has to be able to trust it came from its author and not from us. Only public or unlisted, and never our own (that is published, not forwarded).
 
@@ -30,7 +30,7 @@ defmodule ActivityPub.Federator.Forwarder do
     with {:ok, sender} <- remote_sender(received),
          :ok <- public(received),
          :ok <- not_held_already(received),
-         {:ok, post} <- replied_to(received),
+         {:ok, post} <- post_concerned(received),
          {:ok, [signer | _] = actors} <- forward_to_followers_of(post, received),
          {:ok, inboxes} <- inboxes(actors, sender, received) do
       {:ok, %{inboxes: inboxes, signer: signer}}
@@ -119,6 +119,28 @@ defmodule ActivityPub.Federator.Forwarder do
       other -> {:skip, {:signature_does_not_hold, other}}
     end
   end
+
+  # the post of ours whose quote is revoked, or else the post replied to
+  defp post_concerned(received) do
+    with nil <- quote_revoked(received), do: replied_to(received)
+  end
+
+  # the authorization is the copy we hold, not what the `Delete` may embed, which could name any post
+  defp quote_revoked(%{"type" => "Delete", "object" => object}) do
+    with id when is_binary(id) <- Object.get_ap_id(object),
+         {:ok,
+          %Object{data: %{"type" => "QuoteAuthorization", "interactingObject" => quote_post}}} <-
+           Object.get_cached(ap_id: id) do
+      case Object.get_cached(ap_id: Object.get_ap_id(quote_post)) do
+        {:ok, %Object{local: true} = post} -> {:ok, post}
+        _ -> {:skip, :not_a_quote_of_ours}
+      end
+    else
+      _ -> nil
+    end
+  end
+
+  defp quote_revoked(_received), do: nil
 
   # the post a reply replies to, from the reply it carries, or for an `Update` or `Delete` that names it by id, from the copy we hold
   defp replied_to(%{"object" => object}) do

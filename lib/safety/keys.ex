@@ -605,7 +605,7 @@ defmodule ActivityPub.Safety.Keys do
          date = options[:date] || Utils.format_date(),
          {:ok, signature} <-
            Keys.sign(request_actor, %{
-             "(request-target)": "get #{uri.path}",
+             "(request-target)": "get #{fetch_request_target(uri, options)}",
              host: http_host(uri),
              date: date
            }) do
@@ -619,6 +619,13 @@ defmodule ActivityPub.Safety.Keys do
 
   defp make_fetch_signature(id, format, options) do
     make_fetch_signature(URI.parse(id), format, options)
+  end
+
+  # The request target a draft-cavage signature names: the path with the query, as the draft says and most servers check it. `sign_query: false` leaves the query out, for a server that checks the path alone (the fetcher asks again that way when the first is refused).
+  defp fetch_request_target(%URI{path: path, query: query}, options) do
+    if is_binary(query) and query != "" and options[:sign_query] != false,
+      do: "#{path || "/"}?#{query}",
+      else: path || "/"
   end
 
   def http_host(uri), do: ActivityPub.Utils.authority(uri)

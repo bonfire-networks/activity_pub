@@ -38,6 +38,9 @@ defmodule ActivityPub.Object do
     # the actor whose `Announce` delivered this activity, if any: a group (FEP-1b12), and in principle a relay or a hashtag service, which an adapter tells apart by the actor's type. A property of the DELIVERY rather than of the activity, so never stored, only carried to the adapter, which can then tell a post a group relayed (and so accepted) from one that merely names it
     field(:relayed_by, :string, virtual: true)
 
+    # whom this activity was delivered for (`ActivityPub.Utils.delivered_to/2`: the owner of the inbox it came to, the local actors it is addressed to, a follower of its sender), so what the adapter fetches because of it is signed as one of them. A property of the delivery too: never stored, only carried to the adapter
+    field(:delivered_to, {:array, :any}, virtual: true)
+
     # how this document was vouched for, kept so a copy that is not can be told from one that is, and a better one replace it. `nil` is nothing recorded (every row from before this column). Ranked, lowest first, which is the order of the Postgres enum behind it (a value can be added to it but never removed or reordered): `nil`, then `:unverified` (checked, no usable proof, nothing fetched) and `:unfetchable` (we asked the origin and could not reach it), then the vouched values. Each document has its own: a group's `Announce`, signed by the group, says nothing about the author's `Create` it carries
     field(:authenticated, Ecto.Enum,
       values: [

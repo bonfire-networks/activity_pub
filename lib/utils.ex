@@ -1020,15 +1020,61 @@ defmodule ActivityPub.Utils do
   end
 
   @doc """
-  The actor a request is made as: the `current_actor` the caller gave (`{:ok, actor}`), else the first local user or actor among those it passed for the checks (`:current_user`, `:by_actor`, `:user_id`, `:user_ids`), as `{:ok, actor}`. `nil` when it passed none, or none is local, and the service actor then acts. The remote server learns which of our users made the request.
+  The actor a request is made as: the `current_actor` the caller gave (`{:ok, actor}`), else the first local user or actor among those it passed for the checks (`:current_user`, `:by_actor`, `:user_id`, `:user_ids`), else the first local actor a delivered activity is addressed to (`:addressed_to`, see `local_addressees/1`), as `{:ok, actor}`. `nil` when it passed none, or none is local, and the service actor then acts. The remote server learns which of our users made the request.
   """
   def current_actor_from_opts(opts) do
     opts[:current_actor] ||
       Enum.find_value(
-        [opts[:current_user], opts[:by_actor], opts[:user_id]] ++ List.wrap(opts[:user_ids]),
+        [opts[:current_user], opts[:by_actor], opts[:user_id]] ++
+          List.wrap(opts[:user_ids]) ++ List.wrap(opts[:addressed_to]),
         &local_actor_for/1
       )
   end
+
+  @local_collection_suffixes ["/followers", "/following", "/members", "/inbox", "/outbox"]
+
+  @doc """
+  The ids on this instance that an activity is addressed to (`to`, then `cc`, `bto`, `bcc` and `audience`), for `current_actor_from_opts/1` to find the local actor who signs what the activity leads us to fetch, so the origin serves what it shows that actor. Nothing is looked up here: ids on other hosts, the public collection and our actors' own collections are dropped by their text, and an actor is only looked up when a fetch is signed.
+
+  Limitations: a sender chooses whom it addresses, so it chooses which of our users a fetch is signed as, and the server fetched from (which may not be the sender's) learns that user's id. A group of ours named there can be the signer.
+  """
+  def local_addressees(%{} = data) do
+    base = ActivityPub.Web.base_url() <> "/"
+
+    ["to", "cc", "bto", "bcc", "audience"]
+    |> Enum.flat_map(&List.wrap(data[&1]))
+    |> Enum.filter(fn id ->
+      is_binary(id) and String.starts_with?(id, base) and not String.contains?(id, "#") and
+        not String.ends_with?(id, @local_collection_suffixes)
+    end)
+    |> Enum.uniq()
+  end
+
+  def local_addressees(_), do: []
+
+  @doc """
+  Whom a delivered activity is for, in the order `current_actor_from_opts/1` tries them to sign what the activity leads us to fetch: the owner of the inbox it was delivered to (its id, or `"@username"`), then the local actors it is addressed to (`local_addressees/1`), then, for an activity addressed to its sender's followers and not to the public, one of our actors who follows the sender (`%{"follower_of" => sender}`, found only when it is reached). Each entry survives a job's JSON args.
+
+  Cost: for an activity not addressed to the public, one cached lookup of its sender, to know its followers collection.
+  """
+  def delivered_to(%{} = data, inbox_owner \\ nil) do
+    List.wrap(inbox_owner) ++ local_addressees(data) ++ follower_of_sender(data)
+  end
+
+  defp follower_of_sender(%{"actor" => sender} = data) do
+    with sender when is_binary(sender) <- single_ap_id(sender),
+         false <- public?(data),
+         {:ok, %{data: %{"followers" => followers}}} when is_binary(followers) <-
+           ActivityPub.Actor.get_cached(ap_id: sender),
+         true <-
+           Enum.any?(["to", "cc", "bto", "bcc", "audience"], &(followers in List.wrap(data[&1]))) do
+      [%{"follower_of" => sender}]
+    else
+      _ -> []
+    end
+  end
+
+  defp follower_of_sender(_), do: []
 
   @doc "`{:ok, actor}` for a local actor given as the actor, its AP id, or a user (or its id), else `nil`."
   def local_actor_for(nil), do: nil
@@ -1037,6 +1083,23 @@ defmodule ActivityPub.Utils do
 
   def local_actor_for("http" <> _ = ap_id),
     do: local_only(ActivityPub.Actor.get_cached(ap_id: ap_id))
+
+  def local_actor_for("@" <> username),
+    do: local_only(ActivityPub.Actor.get_cached(username: username))
+
+  # The first of our actors who follows the given (remote) actor: one query for one follower's id, made only when this is reached.
+  def local_actor_for(%{"follower_of" => ap_id}) when is_binary(ap_id) do
+    with {:ok, followed} <- ActivityPub.Actor.get_cached(ap_id: ap_id),
+         [follower_id | _] <-
+           ActivityPub.Federator.Adapter.get_follower_local_ids(followed, :activity,
+             page: 1,
+             page_size: 1
+           ) do
+      local_actor_for(follower_id)
+    else
+      _ -> nil
+    end
+  end
 
   def local_actor_for(passed) do
     case uid(passed) do

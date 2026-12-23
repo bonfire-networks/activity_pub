@@ -75,7 +75,8 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
     # carry the identity the signature plugs verified for this delivery: it is the only thing we know about authorship when the document itself names no author
     handle_received(
       params,
-      [from_inbox: true] ++ signed_by_http_signature(args["signed_by"]),
+      [from_inbox: true, inbox_owner: args["inbox_owner"]] ++
+        signed_by_http_signature(args["signed_by"]),
       job
     )
     |> Untangle.debug("result of handling incoming AP activity")
@@ -159,6 +160,16 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
 
   defp do_handle_received(params, opts) do
     opts = Keyword.put(opts, :data_received, params)
+
+    # what the activity leads us to fetch (the post it boosts, likes, quotes or replies to) is fetched signed as a local actor it is for: the owner of the inbox it came to, one it is addressed to, or a follower of its sender
+    {inbox_owner, opts} = Keyword.pop(opts, :inbox_owner)
+
+    opts =
+      case ActivityPub.Utils.delivered_to(params, inbox_owner) do
+        [] -> opts
+        addressed_to -> Keyword.put(opts, :addressed_to, addressed_to)
+      end
+
     forwarding = Forwarder.recipients(params, opts)
 
     result = ActivityPub.Federator.Transformer.handle_incoming(params, opts)

@@ -239,6 +239,8 @@ defmodule ActivityPub.Federator.Fetcher do
                   "fetch_context_opener" => opts[:fetch_context_opener],
                   #  just to keep track of who made the request
                   "user_id" => opts[:user_id],
+                  # the local actors the delivered activity that led here is addressed to, one of whom signs the fetch
+                  "addressed_to" => opts[:addressed_to],
                   "context" => opts[:triggered_by] || "maybe_fetch"
                 })
               )
@@ -257,6 +259,7 @@ defmodule ActivityPub.Federator.Fetcher do
               fetch_object_from_id(id,
                 depth: entry_depth,
                 user_id: opts[:user_id],
+                addressed_to: opts[:addressed_to],
                 fetch_context_opener: opts[:fetch_context_opener]
               )
             end
@@ -764,18 +767,14 @@ defmodule ActivityPub.Federator.Fetcher do
          headers <- [{"Accept", "application/activity+json"}],
          {:ok, %{body: body, status: code, headers: resp_headers} = response}
          when code in 200..299 <-
-           HTTP.get(
+           get_signed(
              id,
              headers,
              # `ActivityPub.Safety.ORF` checks the instance's (and this user's) block/allow lists, on every hop
-             Keyword.take(options, ActivityPub.Safety.ORF.federation_opts_keys())
-             # `ActivityPub.Federator.HTTP.SignFetch` signs the request, again for each redirect hop
-             |> Keyword.put(
-               :sign_fetch,
-               # was `Keyword.take(options, [:current_actor, :date])`, which signed a fetch made for a user as the service actor
-               Keyword.take(options, [:date]) ++
-                 [current_actor: signing_actor_with_keys(options), signature_format: format]
-             )
+             Keyword.take(options, ActivityPub.Safety.ORF.federation_opts_keys()),
+             # was `Keyword.take(options, [:current_actor, :date])`, which signed a fetch made for a user as the service actor
+             Keyword.take(options, [:date]) ++
+               [current_actor: signing_actor_with_keys(options), signature_format: format]
            )
            |> debug("fetch_done"),
          _ <- Instances.handle_successful_contact(uri),
@@ -812,6 +811,45 @@ defmodule ActivityPub.Federator.Fetcher do
       returned -> handle_fetch_error(returned, id, options)
     end
   end
+
+  # A signed GET: `ActivityPub.Federator.HTTP.SignFetch` signs the request, again for each redirect hop.
+  # A draft-cavage signature names the request target, which we sign with the query; some servers check it against the path alone (Mobilizon, Mitra, Bonfire before it took both). So a URL with a query that is refused (401 or 403) is asked once more, signed the other way, and the way its host took is remembered with what else we learn about a host (`Instances.put_host_cache/3`, `:sign_query`), to ask that way first the next time. Cost: one more request for a refusal of such a URL, whatever its reason.
+  defp get_signed(id, headers, http_opts, sign_opts) do
+    if sign_opts[:signature_format] != :rfc9421 and has_query?(id) do
+      # with the query, unless this host was found to take the path alone
+      sign_query? = Instances.get_host_cache(id, :sign_query) != false
+
+      case get_signed(id, headers, http_opts, sign_opts, sign_query?) do
+        {:ok, %{status: code}} = refused when code in [401, 403] ->
+          debug(id, "refused, asking again with the request target signed the other way")
+
+          case get_signed(id, headers, http_opts, sign_opts, not sign_query?) do
+            {:ok, %{status: code}} = taken when code in 200..299 ->
+              Instances.put_host_cache(id, :sign_query, not sign_query?)
+              taken
+
+            _ ->
+              refused
+          end
+
+        other ->
+          other
+      end
+    else
+      HTTP.get(id, headers, Keyword.put(http_opts, :sign_fetch, sign_opts))
+    end
+  end
+
+  defp get_signed(id, headers, http_opts, sign_opts, sign_query?) do
+    HTTP.get(
+      id,
+      headers,
+      Keyword.put(http_opts, :sign_fetch, Keyword.put(sign_opts, :sign_query, sign_query?))
+    )
+  end
+
+  defp has_query?(id) when is_binary(id), do: URI.parse(id).query not in [nil, ""]
+  defp has_query?(_), do: false
 
   # The URL the document was served from, after redirects (`Tesla.Middleware.FollowRedirects` returns the env of the last hop). An adapter that sets no `url` leaves the requested one.
   defp final_fetch_url(%{url: url}, _id) when is_binary(url) and url != "", do: url

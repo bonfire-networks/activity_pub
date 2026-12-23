@@ -482,6 +482,143 @@ defmodule ActivityPub.Federator.FetcherCollectionsTest do
     end
   end
 
+  # a draft-cavage signature names the request target, which servers check with the query (Hubzilla), without it (Mobilizon, Mitra), or both ways (Mastodon). We sign with the query, and a server that refuses that is asked once more, signed without it
+  describe "a signed fetch of a URL with a query" do
+    @paged_url "https://signing.local/collections/1?page=1"
+    @plain_url "https://signing.local/collections/1"
+
+    setup do
+      # what an earlier test learned about this host
+      ActivityPub.Instances.delete_host_cache("signing.local", :sign_query)
+      :ok
+    end
+
+    # answers 401 to the first `refusals` requests, then serves the page
+    defp refuse_then_serve(refusals) do
+      test = self()
+      Process.put(:requests_seen, 0)
+
+      mock(fn
+        %{method: :get, url: "https://signing.local/collections/1" <> _ = url, headers: headers} ->
+          seen = Process.get(:requests_seen)
+          Process.put(:requests_seen, seen + 1)
+          send(test, {:requested, url, for({"signature", v} <- headers, do: v)})
+
+          if seen < refusals do
+            %Tesla.Env{status: 401, body: "signature does not verify"}
+          else
+            json(%{
+              "id" => String.replace(url, "?page=1", ""),
+              "type" => "OrderedCollectionPage",
+              "orderedItems" => []
+            })
+          end
+
+        env ->
+          HttpRequestMock.request(env)
+      end)
+    end
+
+    defp requests do
+      receive do
+        {:requested, url, signatures} -> [{url, signatures} | requests()]
+      after
+        0 -> []
+      end
+    end
+
+    test "refused as signed with the query, is asked again signed without it" do
+      refuse_then_serve(1)
+
+      assert {:ok, _} =
+               Fetcher.fetch_remote_object_from_id(@paged_url,
+                 signature_format: :cavage,
+                 skip_contain_origin_check: true
+               )
+
+      assert [{_, [first]}, {_, [second]}] = requests()
+      assert first != second, "the second request is signed over another request target"
+    end
+
+    # which form a host takes is remembered with what else we learn about it, so the second request is paid once
+    test "a server that took the signature without the query is asked that way first the next time" do
+      # the same date both times, so the same request target gives the same signature
+      opts = [
+        signature_format: :cavage,
+        skip_contain_origin_check: true,
+        date: ActivityPub.Utils.format_date()
+      ]
+
+      refuse_then_serve(1)
+      assert {:ok, _} = Fetcher.fetch_remote_object_from_id(@paged_url, opts)
+      assert [{_, [_with_query]}, {_, [without_query]}] = requests()
+
+      refuse_then_serve(0)
+      assert {:ok, _} = Fetcher.fetch_remote_object_from_id(@paged_url, opts)
+      assert [{_, [^without_query]}] = requests()
+    end
+
+    test "a server that stops taking the form we remembered is asked the other way, which is then remembered" do
+      opts = [
+        signature_format: :cavage,
+        skip_contain_origin_check: true,
+        date: ActivityPub.Utils.format_date()
+      ]
+
+      refuse_then_serve(1)
+      assert {:ok, _} = Fetcher.fetch_remote_object_from_id(@paged_url, opts)
+      assert [{_, [with_query]}, {_, [without_query]}] = requests()
+
+      refuse_then_serve(1)
+      assert {:ok, _} = Fetcher.fetch_remote_object_from_id(@paged_url, opts)
+      assert [{_, [^without_query]}, {_, [^with_query]}] = requests()
+
+      refuse_then_serve(0)
+      assert {:ok, _} = Fetcher.fetch_remote_object_from_id(@paged_url, opts)
+      assert [{_, [^with_query]}] = requests()
+    end
+
+    test "refused both ways, is not asked a third time" do
+      refuse_then_serve(5)
+
+      assert {:error, _} =
+               Fetcher.fetch_remote_object_from_id(@paged_url, signature_format: :cavage)
+
+      assert length(requests()) == 2
+    end
+
+    test "control: accepted as signed with the query, is asked once" do
+      refuse_then_serve(0)
+
+      assert {:ok, _} =
+               Fetcher.fetch_remote_object_from_id(@paged_url,
+                 signature_format: :cavage,
+                 skip_contain_origin_check: true
+               )
+
+      assert length(requests()) == 1
+    end
+
+    test "control: a URL with no query that is refused is asked once" do
+      refuse_then_serve(5)
+
+      assert {:error, _} =
+               Fetcher.fetch_remote_object_from_id(@plain_url, signature_format: :cavage)
+
+      assert length(requests()) == 1
+    end
+
+    # its `@target-uri` covers the query, and every server that takes RFC 9421 checks it that way
+    test "control: an RFC 9421 signature that is refused is asked once" do
+      refuse_then_serve(5)
+
+      assert {:error, _} =
+               Fetcher.fetch_remote_object_from_id(@paged_url, signature_format: :rfc9421)
+
+      assert length(requests()) == 1
+    end
+  end
+
   defp assert_fetch_enqueued(id) do
     assert_enqueued(
       worker: ActivityPub.Federator.Workers.RemoteFetcherWorker,

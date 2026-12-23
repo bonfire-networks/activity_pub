@@ -170,7 +170,8 @@ defmodule ActivityPub.Federator.Adapter do
       handle_activity(
         %{
           mark_embedded_object(activity, opts)
-          | relayed_by: opts[:relayed_by]
+          | relayed_by: opts[:relayed_by],
+            delivered_to: opts[:addressed_to]
             # data_received: opts[:data_received]
         }
         |> Object.put_authentication_meta(opts),

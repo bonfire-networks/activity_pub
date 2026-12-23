@@ -3303,7 +3303,7 @@ defmodule ActivityPub.Federator.Transformer do
 
       _ when fetch? ->
         case Object.get_ap_id(id) do
-          ap_id when is_binary(ap_id) -> fetch_unheld(ap_id)
+          ap_id when is_binary(ap_id) -> fetch_unheld(ap_id, opts)
           _ -> {:error, :not_found}
         end
 
@@ -3314,8 +3314,12 @@ defmodule ActivityPub.Federator.Transformer do
   end
 
   # What the fetch says is what the job reports: gone from its origin is `:not_found` (cancelled), no answer or a 5xx is the fetch's own error (retried). `Object.normalize/2` gives `nil` for all of them.
-  defp fetch_unheld(id) do
-    case Fetcher.fetch_object_from_id(id, triggered_by: "Object.normalize") do
+  # Signed as a local actor the activity is addressed to, when there is one (`Utils.local_addressees/1`).
+  defp fetch_unheld(id, opts) do
+    case Fetcher.fetch_object_from_id(id,
+           triggered_by: "Object.normalize",
+           addressed_to: opts[:addressed_to]
+         ) do
       {:ok, object} when not is_nil(object) and object != false ->
         {:ok, object}
 

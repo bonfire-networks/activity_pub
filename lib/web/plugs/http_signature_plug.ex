@@ -53,11 +53,7 @@ defmodule ActivityPub.Web.Plugs.HTTPSignaturePlug do
         )
       end
 
-      validated? =
-        HTTPSignatures.validate(conn,
-          return: :key_host,
-          refetch_if_expired: opts[:fetch_public_key] || false
-        )
+      validated? = validate(conn, opts[:fetch_public_key] || false, has_rfc9421?)
 
       # When valid, validated? is the sender's hostname (from keyId)
       if is_binary(validated?) do
@@ -88,6 +84,19 @@ defmodule ActivityPub.Web.Plugs.HTTPSignaturePlug do
              not delivery_covered?(conn, has_rfc9421?) do
           warn(
             "Signature does not cover the request target, body and time, treating it as invalid"
+          )
+
+          false
+        else
+          validated?
+        end
+
+      # A signature on a fetch has to vouch for this request, to this instance, at this time: the signer's server also signs its fetches from other servers, and any of those could send a signature on to us to be taken for the signer. A fetch that fails this is treated like an unsigned one.
+      validated? =
+        if is_binary(validated?) and http_method != "POST" and
+             not fetch_covered?(conn, has_rfc9421?) do
+          warn(
+            "Signature does not cover the request target, this host and the time, treating it as invalid"
           )
 
           false
@@ -147,6 +156,30 @@ defmodule ActivityPub.Web.Plugs.HTTPSignaturePlug do
     |> put_req_header("(request-target)", request_target)
     |> maybe_put_legacy_digest()
   end
+
+  # What `HTTPSignatures.validate/2` gives: the signer's host when the signature holds, else false.
+  # A draft-cavage signature on a request with a query is checked against the request target with the query, as the draft says and most servers sign it, then against the path alone, as others do (Mobilizon, Mitra, Bonfire before it signed the query). Both are tried with the key we hold before the key is fetched again, so a signer of the second kind costs no fetch. Limitation: a signature over the path alone holds for any query on that path.
+  defp validate(%{query_string: query} = conn, refetch?, false = _rfc9421?)
+       when is_binary(query) and query != "" do
+    [path_only] = get_req_header(conn, "(request-target)")
+    with_query = put_req_header(conn, "(request-target)", path_only <> "?" <> query)
+
+    Enum.find_value(
+      [{with_query, false}, {conn, false}] ++
+        if(refetch?, do: [{with_query, true}, {conn, false}], else: []),
+      false,
+      fn {conn, refetch?} ->
+        # anything but false is a signature that holds, as for a request with no query (the host, or `true` when the keyId names none)
+        case HTTPSignatures.validate(conn, return: :key_host, refetch_if_expired: refetch?) do
+          false -> nil
+          valid -> valid
+        end
+      end
+    )
+  end
+
+  defp validate(conn, refetch?, _rfc9421?),
+    do: HTTPSignatures.validate(conn, return: :key_host, refetch_if_expired: refetch?)
 
   # the signer covers the query in `@target-uri` (without the leading `?`), so the check has to include it too. With no query there is nothing to add.
   defp maybe_put_query(%{query_string: query} = conn) when is_binary(query) and query != "",
@@ -223,6 +256,29 @@ defmodule ActivityPub.Web.Plugs.HTTPSignaturePlug do
   defp delivery_covered?(conn, false = _rfc9421?) do
     with %{"headers" => covered} when is_list(covered) <- HTTPSignatures.extract_signature(conn),
          true <- Enum.all?(["(request-target)", "date", "digest"], &(&1 in covered)) do
+      date_present_and_fresh?(conn)
+    else
+      _ -> false
+    end
+  end
+
+  # What a fetch's signature must cover. Cavage: `(request-target)`, `host` and `date`, with a `Date` header present and fresh, and a `Host` header that names this instance (the signed value is the header's, so a signature made for another server's host only verifies with that host in the header). RFC 9421: `@method`, and `@target-uri` or `@path` with `@authority` (both are checked against this instance's own authority, not the header), with `created` present and fresh.
+  defp fetch_covered?(conn, true = _rfc9421?) do
+    with %{"headers" => covered, "created" => created} when is_list(covered) <-
+           HTTPSignatures.extract_signature(conn),
+         true <- "@method" in covered,
+         true <- "@target-uri" in covered or ("@path" in covered and "@authority" in covered),
+         true <- is_integer(created) do
+      abs(System.os_time(:second) - created) <= @max_clock_skew_seconds
+    else
+      _ -> false
+    end
+  end
+
+  defp fetch_covered?(conn, false = _rfc9421?) do
+    with %{"headers" => covered} when is_list(covered) <- HTTPSignatures.extract_signature(conn),
+         true <- Enum.all?(["(request-target)", "host", "date"], &(&1 in covered)),
+         true <- get_req_header(conn, "host") == [get_authority(ActivityPub.Web.base_uri())] do
       date_present_and_fresh?(conn)
     else
       _ -> false

@@ -654,6 +654,36 @@ defmodule ActivityPub.Web.ActivityPubControllerTest do
       [data: data]
     end
 
+    # the owner of the inbox goes with the job, read from the route (the body is its sender's), so what the activity leads us to fetch can be signed as them
+    test "the job carries the owner of the inbox, and none for the shared inbox", %{
+      conn: conn,
+      data: data
+    } do
+      user = local_actor()
+      subject = actor(local: false)
+
+      data =
+        data
+        |> Map.put("actor", subject.data["id"])
+        |> Map.put("inbox_owner", "@someone-else")
+
+      deliver_to = fn path ->
+        conn
+        |> assign(:valid_signature, true)
+        |> put_req_header("signature", "keyId=\"#{data["actor"]}/main-key\"")
+        |> put_req_header("content-type", "application/activity+json")
+        |> post("#{Utils.ap_base_url()}#{path}", data)
+        |> json_response(200)
+
+        for %{args: %{"inbox_owner" => owner}} <- all_enqueued(), do: owner
+      end
+
+      assert ["@" <> nickname(user)] == deliver_to.("/actors/#{nickname(user)}/inbox")
+
+      assert Enum.sort([nil, "@" <> nickname(user)]) ==
+               Enum.sort(deliver_to.("/shared_inbox"))
+    end
+
     test "it inserts an incoming activity into the database", %{conn: conn, data: data} do
       user = local_actor()
       subject = actor(local: false)

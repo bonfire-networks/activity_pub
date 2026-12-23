@@ -117,6 +117,8 @@ defmodule ActivityPub.Web.IncomingActivityPubController do
         %{
           "params" => params,
           "username" => params["username"],
+          # the local actor whose inbox this is (none for the shared inbox), read from the route and not from the body, which its sender wrote
+          "inbox_owner" => inbox_owner(conn.path_params),
           # the identity the signature plugs verified for THIS delivery, the only thing we know about authorship when the document itself names no author
           "signed_by" => Utils.ap_id(conn.assigns[:current_actor])
         },
@@ -183,6 +185,11 @@ defmodule ActivityPub.Web.IncomingActivityPubController do
     do: actor_federating?(Actor.get_cached(pointer: actor_id))
 
   defp inbox_owner_federating?(_shared_inbox), do: true
+
+  # as `ActivityPub.Utils.local_actor_for/1` takes it: the actor's id, or `"@username"`
+  defp inbox_owner(%{"actor_id" => actor_id}) when is_binary(actor_id), do: actor_id
+  defp inbox_owner(%{"username" => username}) when is_binary(username), do: "@" <> username
+  defp inbox_owner(_shared_inbox), do: nil
 
   # The adapter's federation check, asked about a local actor, answers whether that actor federates. Blocks are skipped here: they are applied when the activity is processed, without telling the sender.
   defp actor_federating?({:ok, %Actor{local: true} = actor}),

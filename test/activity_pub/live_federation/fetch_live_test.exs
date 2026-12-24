@@ -10,6 +10,9 @@ defmodule ActivityPub.LiveFederation.FetchTest do
   @moduletag :live_federation
   # They only runs when you specifically instruct ex_unit to run this tag.
 
+  @bovine_gone "bovine.social is gone: its domain expired and now redirects to a domain marketplace (checked 2026-12-24)"
+
+  @tag skip: @bovine_gone
   test "Lookup by link tag" do
     {:ok, data} =
       Fetcher.fetch_remote_object_from_id("https://bovine.social/http_activitypub_test/case1",
@@ -19,6 +22,7 @@ defmodule ActivityPub.LiveFederation.FetchTest do
     assert data["content"] =~ "Test Case 1"
   end
 
+  @tag skip: @bovine_gone
   test "Lookup by link header" do
     {:ok, data} =
       Fetcher.fetch_remote_object_from_id("https://bovine.social/http_activitypub_test/case2",
@@ -28,6 +32,7 @@ defmodule ActivityPub.LiveFederation.FetchTest do
     assert data["content"] =~ "Test Case 2"
   end
 
+  @tag skip: @bovine_gone
   test "Return ActivityPub Object" do
     {:ok, data} =
       Fetcher.fetch_remote_object_from_id("https://bovine.social/http_activitypub_test/case3",
@@ -37,6 +42,7 @@ defmodule ActivityPub.LiveFederation.FetchTest do
     assert data["content"] =~ "Test Case 3"
   end
 
+  @tag skip: @bovine_gone
   test "Redirect to ActivityPub Object" do
     {:ok, data} =
       Fetcher.fetch_remote_object_from_id("https://bovine.social/http_activitypub_test/case4",
@@ -47,6 +53,8 @@ defmodule ActivityPub.LiveFederation.FetchTest do
   end
 
   # zotum.net runs h2o, which answers OTP's TLS 1.3 key share with a HelloRetryRequest and no compatibility ChangeCipherSpec, which `:ssl` refuses by default
+  @tag skip:
+         "zotum.net no longer reproduces this: its TLS 1.3 handshake succeeds with the default options (checked 2026-12-24), needs another server that does"
   test "fetches from a server whose TLS 1.3 handshake skips the compatibility ChangeCipherSpec" do
     Instances.delete_host_cache("zotum.net", :tls_compat)
 

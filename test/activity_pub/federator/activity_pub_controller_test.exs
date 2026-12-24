@@ -64,6 +64,35 @@ defmodule ActivityPub.Web.ActivityPubControllerTest do
       assert resp["type"] == "Note"
     end
 
+    # Friendica lists the ActivityPub types and then `*/*`. Phoenix takes any `*/*` for a browser when a route can serve HTML, which sent these back to the page they came from
+    for accept <- [
+          "application/activity+json, */*",
+          ~s(application/ld+json; profile="https://www.w3.org/ns/activitystreams", application/activity+json, */*),
+          "application/json, */*"
+        ] do
+      test "serves JSON when it is listed first and anything is accepted (#{accept})" do
+        object = insert(:note)
+        uuid = object.data["id"] |> String.split("/") |> List.last()
+
+        resp =
+          build_conn()
+          |> put_req_header("accept", unquote(accept))
+          |> get("/pub/objects/#{uuid}")
+          |> json_response(200)
+
+        assert resp["type"] == "Note"
+
+        actor = local_actor()
+
+        resp =
+          build_conn()
+          |> put_req_header("accept", unquote(accept))
+          |> get_json_following_redirect("/pub/actors/#{actor.username}")
+
+        assert resp["preferredUsername"] == actor.username
+      end
+    end
+
     test "works for outboxes" do
       actor = local_actor()
       insert(:note_activity, %{actor: actor})

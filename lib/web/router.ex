@@ -26,7 +26,8 @@ defmodule ActivityPub.Web.Router do
       end
 
       pipeline :activity_json_or_html do
-        plug(:accepts, ["json", "activity+json", "ld+json", "html"])
+        # not `:accepts`, which takes any request that also accepts `*/*` for a browser
+        plug(ActivityPub.Web.Plugs.AcceptsPlug, ["json", "activity+json", "ld+json", "html"])
       end
 
       pipeline :signed_activity_pub_incoming do

@@ -61,6 +61,16 @@ defmodule ActivityPub.Federator.WrappedCancelTest do
     end
   end
 
+  test "a fetch refused because the host has a private address is cancelled with that code" do
+    assert {:cancel, :reserved_address} = perform({:error, {:ssrf, :reserved_address}})
+  end
+
+  test "a host that did not resolve stays an error, so the job is retried" do
+    for reason <- [:unresolvable_host, :resolution_failed] do
+      assert {:error, {:ssrf, ^reason}} = perform({:error, {:ssrf, reason}})
+    end
+  end
+
   for result <- [{:ok, :skip}, {:error, :skip}, :skip] do
     test "#{inspect(result)} is cancelled as skipped" do
       assert {:cancel, :skip} = perform(unquote(Macro.escape(result)))

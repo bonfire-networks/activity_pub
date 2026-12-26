@@ -121,6 +121,10 @@ defmodule ActivityPub.Federator.Worker do
                  ] ->
               {:cancel, code}
 
+            # a fetch the activity needs was refused because its host has a private or otherwise reserved address (`ActivityPub.Safety.ORF`). A host that didn't resolve is retried, as that can be passing
+            {:error, {:ssrf, :reserved_address}} ->
+              {:cancel, :reserved_address}
+
             # a cancel that a caller on the way wrapped as an error (eg. with `Untangle.error/1`): retrying would get the same refusal
             {:error, {:cancel, _} = cancel} ->
               cancel

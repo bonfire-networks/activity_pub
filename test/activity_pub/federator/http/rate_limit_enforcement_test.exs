@@ -64,4 +64,19 @@ defmodule ActivityPub.Federator.HTTP.RateLimitEnforcementTest do
     assert Agent.get(ctx.counter, & &1) == @limit,
            "the host received a request beyond its limit"
   end
+
+  test "in a job, a request over the host's limit makes the job wait, and does not reach the host",
+       ctx do
+    request = fn ->
+      ActivityPub.Federator.Worker.run_job(%Oban.Job{attempt: 1, max_attempts: 1}, fn ->
+        with {:ok, _} <- Tesla.get(ctx.client, ctx.url), do: :ok
+      end)
+    end
+
+    for _ <- 1..@limit, do: assert(:ok = request.())
+
+    assert {:snooze, seconds} = request.()
+    assert seconds in 1..div(@window_ms, 1000)
+    assert Agent.get(ctx.counter, & &1) == @limit
+  end
 end

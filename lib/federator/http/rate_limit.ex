@@ -2,6 +2,8 @@ defmodule ActivityPub.Federator.HTTP.RateLimit do
   @moduledoc """
   Rate limit middleware for Tesla using Hammer 7.
 
+  Over the limit, a job waits and goes on, but only if its work runs in `ActivityPub.Federator.Worker.run_job/2` (as that of the federation workers does). Anywhere else the request is refused with `{:error, :rate_limited}`, so a job of another worker that makes requests without it fails.
+
   Based on `TeslaExtra.RateLimit` and `TeslaExtra.RetryAfter`
   """
 
@@ -42,7 +44,7 @@ defmodule ActivityPub.Federator.HTTP.RateLimit do
           Tesla.run(env, next)
 
         {:deny, retry_after} ->
-          if ProcessTree.get(:ap_oban_worker) do
+          if ActivityPub.Federator.Worker.can_snooze?() do
             wait_sec = snooze_seconds(retry_after, scale_ms)
             info(wait_sec, "HTTP client rate limit reached, snoozing (seconds)")
 

@@ -768,6 +768,25 @@ def publish_activity(activity) do
 end
 ```
 
+**Any Oban worker whose work can fetch from other servers must run it in `ActivityPub.Federator.Worker.run_job/2`** (workers that `use ActivityPub.Federator.Worker` already do). Otherwise a rate limit fails the job instead of making it wait, and refusals (eg. of an instance we don't federate with) are retried and reported as errors:
+
+```elixir
+# GOOD - Waits when rate limited, is cancelled when refused
+@impl Oban.Worker
+def perform(%{args: %{"url" => url}} = job) do
+  ActivityPub.Federator.Worker.run_job(job, fn ->
+    ActivityPub.Federator.Fetcher.fetch_object_from_id(url)
+  end)
+end
+
+# BAD - Fails with `{:error, :rate_limited}`
+def perform(%{args: %{"url" => url}}) do
+  ActivityPub.Federator.Fetcher.fetch_object_from_id(url)
+end
+```
+
+Return the reason as it was given (`{:error, :not_allowed}`), not a text made from it, as the job goes by it.
+
 ### Delivery Optimization
 
 **Always batch deliveries to the same instance**:

@@ -734,8 +734,37 @@ defmodule ActivityPub.Federator.Fetcher do
 
   @doc """
   Fetches an AS2 object from remote AP ID.
+
+  The part of an id after `#` is not sent to a server, so an id with one (eg. a Mastodon like, `https://host/users/alice#likes/1`) gets whatever is at the address before it (there, the liker). That is taken only when its id is exactly the one asked for, else this gives `{:error, :not_found}`. Nothing is requested when we already hold what is at that address, under its own id.
   """
   def fetch_remote_object_from_id(id, options \\ []) do
+    case id |> to_string() |> String.split("#", parts: 2) do
+      [address, _fragment] -> fetch_id_with_fragment(id, address, options)
+      _ -> do_fetch_remote_object_from_id(id, options)
+    end
+  end
+
+  defp fetch_id_with_fragment(id, address, options) do
+    with false <- held_under_own_id?(address),
+         {:ok, %{"id" => other_id}} when is_binary(other_id) and other_id != id <-
+           do_fetch_remote_object_from_id(id, options) do
+      debug(other_id, "got another object than the one asked for, so not using it for #{id}")
+      cache_fetch_error(id, :not_found)
+      {:error, :not_found}
+    else
+      true ->
+        debug(id, "what is at this address is already held as another object, so not fetching it")
+        {:error, :not_found}
+
+      fetched_or_error ->
+        fetched_or_error
+    end
+  end
+
+  defp held_under_own_id?(address),
+    do: match?({:ok, %{data: %{"id" => ^address}}}, Object.get_cached(ap_id: address))
+
+  defp do_fetch_remote_object_from_id(id, options) do
     debug(id, "Attempting to fetch ActivityPub object")
     # debug(self())
 

@@ -2,7 +2,7 @@ defmodule ActivityPub.Federator.HTTP.RetryAfter do
   @moduledoc """
   Takes into account the Retry-After header returned by the server when the rate limit is exceeded.
 
-  Inside an Oban worker a 429 raises `RateLimitSnooze`, which `ActivityPub.Federator.Worker` turns into `{:snooze, seconds}`: the job is rescheduled for as long as the remote asked, and since snoozing raises `max_attempts` alongside `attempt`, waiting costs no retry.
+  Inside an Oban job whose work runs in `ActivityPub.Federator.Worker.run_job/2` (as that of the federation workers does) a 429 raises `RateLimitSnooze`, which that function turns into `{:snooze, seconds}`: the job is rescheduled for as long as the remote asked, and since snoozing raises `max_attempts` alongside `attempt`, waiting costs no retry.
 
   Elsewhere there is no job to reschedule, and the only way to honour a delay is to block the caller and its database connection with it, so the 429 goes back to the caller at once and the request is not repeated.
 
@@ -51,7 +51,7 @@ defmodule ActivityPub.Federator.HTTP.RetryAfter do
     debug(result, "handle HTTP 429: Too Many Requests")
 
     cond do
-      ProcessTree.get(:ap_oban_worker) ->
+      ActivityPub.Federator.Worker.can_snooze?() ->
         info(retry_after, "Rate limited, rescheduling the job in (seconds)")
         raise ActivityPub.Federator.HTTP.RateLimitSnooze, wait_sec: retry_after
 

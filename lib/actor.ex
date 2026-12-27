@@ -475,7 +475,8 @@ defmodule ActivityPub.Actor do
         opts |> Keyword.put(:triggered_by, "Actor.fetch_by_username")
       )
     else
-      {:error, e} when is_binary(e) ->
+      # why the lookup failed (eg. `:not_allowed` for an instance we don't federate with), which is not that there is no id
+      {:error, _} = e ->
         e
 
       false ->

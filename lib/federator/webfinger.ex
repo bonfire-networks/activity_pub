@@ -58,6 +58,18 @@ defmodule ActivityPub.Federator.WebFinger do
       {:error, e} when is_binary(e) ->
         error(e)
 
+      {:ok, %{status: status}} when status in [404, 410] ->
+        debug(account, "WebFinger: no such account")
+        {:error, :not_found}
+
+      {:ok, %{status: status}} ->
+        error(account, "WebFinger lookup failed with HTTP #{status}")
+
+      # given as it is (eg. `:rate_limited`, or `{:ssrf, _}`), so the caller knows why
+      {:error, _} = e ->
+        error(e, "Could not finger #{account}")
+        e
+
       e ->
         error(e, "Could not finger #{account}")
         {:error, e}

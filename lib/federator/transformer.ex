@@ -2431,11 +2431,18 @@ defmodule ActivityPub.Federator.Transformer do
         debug(activity_id, "relayed activity fetched from its origin")
         {:ok, authentic, {nil, nil}}
 
-      cannot_fetch ->
-        error(
-          cannot_fetch,
+      # its origin doesn't have it, or has something else there, which a retry won't change. Always so for a Mastodon `Like`, whose id is the liker's with a `#likes/…` added, so one relayed by the author of the liked post (as Hubzilla does) can't be confirmed, and stays uncounted here
+      unconfirmed when unconfirmed == {:error, :not_found} or elem(unconfirmed, 0) == :ok ->
+        msg =
           "a relayed #{type} from a relayer that is not the post's group, which its origin would not confirm"
-        )
+
+        warn(unconfirmed, msg)
+        {:cancel, msg}
+
+      # it couldn't be asked, or refused to answer: given as it is, for the job to retry or cancel by what it is (`ActivityPub.Federator.Worker`)
+      cannot_fetch ->
+        error(cannot_fetch, "could not ask its origin to confirm a relayed #{type}")
+        cannot_fetch
     end
   end
 

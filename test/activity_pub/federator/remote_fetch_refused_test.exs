@@ -9,6 +9,15 @@ defmodule ActivityPub.Federator.RemoteFetchRefusedTest do
 
   @json_401 ~s({"error":"authentication NOT PASSED for public key"})
 
+  # a job other than a fetch, whose work needed a fetch that was refused
+  defmodule RefusedWorker do
+    use ActivityPub.Federator.Worker, queue: "federator_incoming"
+
+    @impl ActivityPub.Federator.Worker
+    def perform_job(_job),
+      do: {:error, "Remote response with HTTP 401: authentication NOT PASSED for public key"}
+  end
+
   setup do
     mock(fn
       %{url: "https://refusing.local/401-json/" <> _} -> %Tesla.Env{status: 401, body: @json_401}
@@ -73,6 +82,32 @@ defmodule ActivityPub.Federator.RemoteFetchRefusedTest do
 
         assert_received {:refused, %{host: "refusing.local", signature_failed?: false}}
       end
+    end
+
+    test "in a job that handles an incoming activity, the event names that activity and the worker" do
+      assert {:cancel, _} =
+               RefusedWorker.perform(%Oban.Job{
+                 attempt: 2,
+                 worker: "RefusedWorker",
+                 args: %{
+                   "op" => "incoming_ap_doc",
+                   "params" => %{"id" => "https://sender.local/activities/1", "type" => "Announce"}
+                 }
+               })
+
+      assert_received {:refused,
+                       %{
+                         host: "sender.local",
+                         url: "https://sender.local/activities/1",
+                         worker: "RefusedWorker",
+                         signature_failed?: true
+                       }}
+    end
+
+    test "in a job that names no activity, the event has no host" do
+      assert {:cancel, _} = RefusedWorker.perform(%Oban.Job{attempt: 2, args: %{}})
+
+      assert_received {:refused, %{host: nil, url: nil}}
     end
 
     test "control: a first attempt, which is retried, emits nothing" do

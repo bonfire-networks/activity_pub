@@ -43,6 +43,23 @@ defmodule ActivityPub.Federator.Worker do
 
   def note(_no_job, _kind, _what), do: :ok
 
+  @doc """
+  What a job is for, from its args: the id of the object it fetches, the id of the activity it receives or sends (which for one of our own can be a local id rather than a URL), or the `identifier` of an import. `nil` when the args name none.
+
+      iex> ActivityPub.Federator.Worker.identifier(%{"op" => "fetch_remote", "id" => "https://example.local/objects/1"})
+      "https://example.local/objects/1"
+      iex> ActivityPub.Federator.Worker.identifier(%{"op" => "incoming_ap_doc", "params" => %{"id" => "https://example.local/activities/1"}})
+      "https://example.local/activities/1"
+      iex> ActivityPub.Federator.Worker.identifier(%{"media_id" => "1"})
+      nil
+  """
+  def identifier(%{"identifier" => identifier}), do: identifier
+  def identifier(%{"id" => identifier}), do: identifier
+  def identifier(%{"activity_id" => identifier}), do: identifier
+  def identifier(%{"activity" => %{"id" => identifier}}), do: identifier
+  def identifier(%{"params" => %{"id" => identifier}}), do: identifier
+  def identifier(_), do: nil
+
   @doc "A failed fetch that is still remembered (`ActivityPub.Federator.Fetcher.cache_fetch_error/2`) reaches a job as `{:error, {:remote_error, reason}}`: it is read as the fetch gave it (`{:error, reason}`), so that gone from its origin is cancelled and no answer is retried, as when it was fetched now."
   def unwrap_remembered_error({:error, {:remote_error, :not_found}}), do: {:error, :not_found}
   def unwrap_remembered_error({:error, {:remote_error, reason}}), do: {:error, reason}
@@ -132,11 +149,13 @@ defmodule ActivityPub.Federator.Worker do
             # the remote refused us (401/403): one retry, in case the refusal was passing (eg. it held a stale copy of our key), then cancelled with the refusal as the reason, and announced as `[:activity_pub, :fetch, :refused]` so the app can report the ones that may be our bug
             {:error, reason} = error ->
               if job.attempt > 1 and ActivityPub.Federator.Fetcher.refused?(error) do
-                url = job.args["id"]
+                # for a job other than a fetch, this is the activity it handles, whose server may not be the one that refused us (eg. a boost of another server's post): the error doesn't say what was fetched
+                url = ActivityPub.Federator.Worker.identifier(job.args)
 
                 :telemetry.execute([:activity_pub, :fetch, :refused], %{}, %{
-                  host: is_binary(url) && URI.parse(url).host,
+                  host: if(is_binary(url), do: URI.parse(url).host || url),
                   url: url,
+                  worker: job.worker,
                   reason: reason,
                   signature_failed?: ActivityPub.Federator.Fetcher.signature_refused?(error)
                 })

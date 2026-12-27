@@ -91,7 +91,10 @@ defmodule ActivityPub.Federator.RemoteFetchRefusedTest do
                  worker: "RefusedWorker",
                  args: %{
                    "op" => "incoming_ap_doc",
-                   "params" => %{"id" => "https://sender.local/activities/1", "type" => "Announce"}
+                   "params" => %{
+                     "id" => "https://sender.local/activities/1",
+                     "type" => "Announce"
+                   }
                  }
                })
 

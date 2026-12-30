@@ -141,6 +141,17 @@ defmodule ActivityPub.Web.RedirectController do
             conn
             |> redirect(external: url)
 
+          # refused by `ActivityPub.Safety.ORF` before any request: the server isn't on the allowlist (in allowlist-only mode) or is blocked, so checking the address wouldn't help
+          {:error, :not_allowed} ->
+            redirect_back_with_error(
+              conn,
+              "This instance doesn't federate with your server, so you can't use that account here.",
+              remote_interaction_path(
+                type: Map.get(params, "type") || Map.get(outgoing, "type"),
+                url: object
+              )
+            )
+
           other ->
             error(other)
 

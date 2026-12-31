@@ -1,0 +1,246 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/activitystreams",
+    {
+      "ShareAction": "https://schema.org/ShareAction",
+      "actionStatus": {
+        "@id": "https://schema.org/actionStatus",
+        "@type": "@id"
+      }
+    }
+  ],
+  "id": "https://gateway.example/announce/56",
+  "type": [
+    "Announce",
+    "Activity",
+    "ShareAction"
+  ],
+  "actor": [
+    {
+      "type": "Group",
+      "id": "https://calendar.example/user/kai/actor/6e36a18f-de86-4be8-8d64-9f38774f261a",
+      "name": "Xu Okafor",
+      "preferredUsername": "quinn",
+      "inbox": "https://files.example/user/mika/inbox"
+    },
+    {
+      "type": "Service",
+      "id": "tag:objectstorage.example,2024:actor/7247",
+      "name": "Mika Dlamini"
+    },
+    {
+      "type": "Organization",
+      "id": "https://chat.example/actor/01HG04ZA7N9FG27PF7ZJ7YT27G",
+      "name": "Lin Okafor"
+    }
+  ],
+  "altitude": -22.0776,
+  "attachment": [
+    {
+      "type": "Note",
+      "id": "https://chat.example/note/3148",
+      "name": "polytunnel",
+      "content": "A rooftop garden feeds the office through the winter."
+    },
+    {
+      "type": "Link",
+      "href": "tag:microblog.example,2026:announce/56",
+      "mediaType": "video/mp4",
+      "rel": "webmention"
+    }
+  ],
+  "audience": [
+    "https://calendar.example/actor/FJClnkEsPO-s6Nhd5Yqv4",
+    {
+      "type": "Link",
+      "href": "https://gateway.example/user/lin/actor/1887c50e-1df3-4639-ae28-6ab90f6a49b4",
+      "rel": "preview"
+    }
+  ],
+  "bcc": [
+    {
+      "type": "Organization",
+      "id": "https://gateway.example/user/kai/actor/fe686bd3-f870-4ecd-9346-8e2a76cfa938",
+      "name": "Quinn Okonkwo",
+      "preferredUsername": "xu"
+    },
+    {
+      "type": "Service",
+      "id": "https://photos.example/actor/01PXCJ9CV3DRA1A7VP6KDHGVMK",
+      "name": "Rio Dlamini"
+    },
+    {
+      "type": "Organization",
+      "id": "https://photos.example/actor/yUnqoBncZd87jH7-NyajK",
+      "name": "Ana Dlamini"
+    }
+  ],
+  "bto": [
+    "urn:uuid:afbea178-d022-400a-86f2-7f38aa302dfd",
+    {
+      "type": "Organization",
+      "id": "urn:uuid:d14f9801-6388-4b55-89ad-2369c3bc7fae",
+      "name": "Sam Okonkwo"
+    }
+  ],
+  "cc": [
+    "https://objectstorage.example/actor/5H-bPzjgbXIfnyX_ppX9w",
+    {
+      "type": "Application",
+      "id": "https://gateway.example/user/dev/actor/eea5b82f-83d5-4c55-933c-21a90d55b698",
+      "name": "Lin Okonkwo",
+      "preferredUsername": "xu"
+    }
+  ],
+  "content": "A rooftop garden feeds the office through the winter.",
+  "endTime": "2021-10-24T03:59:07Z",
+  "generator": [
+    "did:key:zBh7pUVDZd4epfTY1bhHnO",
+    {
+      "type": "Page",
+      "id": "urn:uuid:ecd0fe17-6f55-462b-ac70-ff4d677b8ec0",
+      "name": "polytunnel"
+    },
+    {
+      "type": "Link",
+      "href": "https://files.example/objects/2e0cca58-9d13-464f-ba96-6de3f9c6b28d",
+      "mediaType": "image/jpeg"
+    }
+  ],
+  "icon": [
+    "https://microblog.example/media/NqTsMgU1rGAxSc2X-fczC.jpg",
+    "https://relay.example/media/oFa4AYBBrb2dKOyRWiLNh.jpg",
+    "https://calendar.example/media/3F0kk96lZil6-CS6hA7J6.jpg"
+  ],
+  "image": [
+    {
+      "type": "Image",
+      "url": "https://relay.example/media/LnrCGGPSW3Ri6oaLxm21Q.jpg",
+      "mediaType": "image/jpeg"
+    },
+    {
+      "type": "Link",
+      "href": "https://objectstorage.example/media/7SIyPbK5UJIMcpiYlMoCv.jpg"
+    }
+  ],
+  "inReplyTo": [
+    "https://microblog.example/announce/01PQGTW69B42QNFAT2GFDHV9S5",
+    {
+      "type": "Article",
+      "id": "urn:uuid:45ea8b3a-3fc3-4071-966b-1f52f73d340a",
+      "name": "polytunnel",
+      "content": "A rooftop garden feeds the office through the winter."
+    }
+  ],
+  "instrument": {
+    "type": "Page",
+    "id": "https://files.example/user/quinn/note/c7c0bd17-4bcb-41b1-8e08-685eb02d957e"
+  },
+  "location": [
+    "https://microblog.example/place/gFgiGqd43Pt4ycfDwIn_s",
+    "https://microblog.example/user/kai/place/306a3961-1ab4-4853-a02f-724854ae5ed7",
+    "https://aggregator.example/place/01Q2JAHGAYVDFD3JWZEG2K2GD4"
+  ],
+  "mediaType": "image/jpeg",
+  "name": "<p>Rainwater barrels line the <strong>north fence</strong>.</p>",
+  "object": [
+    "urn:uuid:d5867287-15d9-42e9-bee6-668408b774fe",
+    {
+      "type": "Page",
+      "id": "https://objectstorage.example/note/283",
+      "name": "orchard"
+    },
+    {
+      "type": "Link",
+      "href": "https://chat.example/announce/01JFGA6B2GQDT9X2SPPGAQ45CX",
+      "mediaType": "text/html"
+    }
+  ],
+  "origin": [
+    "tag:aggregator.example,2026:announce/56",
+    {
+      "type": "Page",
+      "id": "https://relay.example/user/dev/note/2d20a3eb-d122-467d-b929-53673990deb9"
+    },
+    {
+      "type": "Link",
+      "href": "https://social.example/user/xu/announce/5a919c05-1230-494a-88be-754c5f68f0c8",
+      "rel": "preview"
+    }
+  ],
+  "preview": [
+    "https://gateway.example/user/quinn/announce/56",
+    {
+      "type": "Note",
+      "id": "https://objectstorage.example/user/xu/note/6131",
+      "content": "Seedlings harden off in the cold frame until June."
+    },
+    {
+      "type": "Link",
+      "href": "https://files.example/announce/01MWTGX8JHWZP1291VAD21ED6S",
+      "rel": "alternate"
+    }
+  ],
+  "published": "2019-12-02T11:48:57Z",
+  "replies": {
+    "type": "Collection",
+    "id": "https://files.example/collection/N3C8EsieRuLLR83Itvbx1"
+  },
+  "result": [
+    "did:web:photos.example:users:lin",
+    {
+      "type": "Document",
+      "id": "tag:files.example,2024:note/5869",
+      "name": "vermiculture",
+      "content": "The collective votes on new plots every equinox."
+    }
+  ],
+  "source": {
+    "content": "<p>A rooftop garden feeds the office through the winter.</p>",
+    "mediaType": "text/markdown"
+  },
+  "startTime": "2019-12-22T21:17:24Z",
+  "target": [
+    "https://files.example/user/rio/announce/56",
+    {
+      "type": "Document",
+      "id": "urn:uuid:4233bca1-8eb5-4710-9496-29aca684ac92",
+      "name": "orchard",
+      "content": "A rooftop garden feeds the office through the winter."
+    }
+  ],
+  "to": [
+    {
+      "type": "Application",
+      "id": "https://relay.example/actor/01K6JX0M993JGHMFZG6ANY2HWV",
+      "name": "Xu Okonkwo"
+    },
+    {
+      "type": "Link",
+      "href": "https://chat.example/objects/515460a4-1509-410f-8a3c-9558d9d40902",
+      "rel": "webmention"
+    }
+  ],
+  "updated": "2024-04-19T14:27:05Z",
+  "url": [
+    {
+      "type": "Link",
+      "href": "https://calendar.example/objects/c818e66c-908a-47a2-b59b-b179d3810cf2",
+      "height": 3561,
+      "hreflang": "mi",
+      "nameMap": {
+        "ga": "Seedlings harden off in the cold frame until June. (ga)",
+        "fr": "Seedlings harden off in the cold frame until June. (fr)"
+      },
+      "rel": "tag:photos.example,2026:link/56",
+      "width": 7292
+    },
+    {
+      "type": "Link",
+      "href": "https://social.example/user/nova/announce/3e2a6f3a-60c8-4a49-b9ea-fcdc9b9614b6",
+      "height": 71,
+      "rel": "https://aggregator.example/link/01GGV4FAHFA4JWGV4S2JDBA18F"
+    }
+  ],
+  "actionStatus": "https://schema.org/ActiveActionStatus"
+}

@@ -1,0 +1,207 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/activitystreams",
+    {
+      "Action": "https://schema.org/Action",
+      "actionStatus": {
+        "@id": "https://schema.org/actionStatus",
+        "@type": "@id"
+      }
+    }
+  ],
+  "id": "urn:uuid:5569a004-cc04-4d19-8b24-c864fdf4dab8",
+  "type": [
+    "Move",
+    "Action"
+  ],
+  "attachment": [
+    {
+      "type": "Note",
+      "id": "tag:photos.example,2026:note/3736",
+      "name": "orchard",
+      "content": "A rooftop garden feeds the office through the winter."
+    },
+    {
+      "type": "Document",
+      "id": "https://calendar.example/objects/39c4d7d5-9076-4017-a30f-fecba0250d4f"
+    },
+    {
+      "type": "Document",
+      "id": "https://social.example/note/dvO-mCsy6-0npXaJF4VA7",
+      "name": "orchard"
+    },
+    {
+      "type": "Document",
+      "id": "https://files.example/user/dev/note/9016"
+    }
+  ],
+  "attributedTo": "https://objectstorage.example/actor/itHLqX4Npznd4Ol84eBl8",
+  "audience": [
+    {
+      "type": "Application",
+      "id": "tag:objectstorage.example,2026:actor/6156",
+      "name": "Dev Mbeki"
+    },
+    {
+      "type": "Link",
+      "href": "https://files.example/user/xu/actor/1d24e90e-d3b8-4763-a07e-80c8ea46fd3c",
+      "mediaType": "image/jpeg",
+      "rel": "webmention"
+    }
+  ],
+  "bto": {
+    "type": "Person",
+    "id": "did:key:zSzuLjIzITbgpu8zywejJc",
+    "name": "Xu Okonkwo",
+    "preferredUsername": "dev"
+  },
+  "contentMap": {
+    "fr": "Seedlings harden off in the cold frame until June. (fr)",
+    "mi": "Seedlings harden off in the cold frame until June. (mi)"
+  },
+  "context": [
+    {
+      "type": "Note",
+      "id": "did:web:social.example:users:dev",
+      "name": "compost"
+    },
+    {
+      "type": "Link",
+      "href": "tag:aggregator.example,2026:move/3356",
+      "mediaType": "text/html"
+    }
+  ],
+  "endTime": "2025-01-05T02:18:49Z",
+  "icon": [
+    "https://aggregator.example/media/rRo6eeQFTrVX-C0seXKd1.jpg",
+    {
+      "type": "Link",
+      "href": "https://calendar.example/media/uVgBxICi5GPneEs_zu_i-.jpg"
+    }
+  ],
+  "image": "https://chat.example/media/aSQcx7kNuxEsvAdEY8MtD.jpg",
+  "location": [
+    "tag:chat.example,2026:place/3356",
+    "https://gateway.example/place/01HJCJ7DMFT6BZPSKF4M3QYAVJ",
+    "https://social.example/place/YFadchLh_SfnB4BjSmhu1",
+    "urn:uuid:320845a3-8233-4a80-9a5c-1233e9200c0d"
+  ],
+  "mediaType": "video/mp4",
+  "name": "<p>Rainwater barrels line the <strong>north fence</strong>.</p>",
+  "object": [
+    {
+      "type": "Article",
+      "id": "https://microblog.example/objects/624a4019-53e0-4a6c-9a01-a56696eda354",
+      "name": "gardening",
+      "content": "Rainwater barrels line the north fence by the tool shed."
+    },
+    {
+      "type": "Link",
+      "href": "https://calendar.example/move/pTzQqfTZXWFlIxPBun-z_",
+      "mediaType": "image/jpeg"
+    }
+  ],
+  "origin": [
+    "https://microblog.example/move/01PGD0472FZSPDH1FQMTMH8JXM",
+    "https://objectstorage.example/user/sam/move/b22422f3-624e-488a-8478-04714e540375"
+  ],
+  "published": "2021-06-06T04:05:33Z",
+  "replies": "https://calendar.example/collection/3356",
+  "result": [
+    "https://files.example/move/01GCBAW4NENPQDCXY4VNPD6XWK",
+    {
+      "type": "Note",
+      "id": "https://photos.example/note/LGwVJenGSsCT1Atw31pF5",
+      "content": "A rooftop garden feeds the office through the winter."
+    },
+    {
+      "type": "Link",
+      "href": "did:plc:WhbvmsEXbgavx5Ufbn35d",
+      "mediaType": "image/png",
+      "rel": "preview"
+    }
+  ],
+  "source": {
+    "content": "<p>The collective votes on new plots <em>every equinox</em>.</p>",
+    "mediaType": "text/bbcode"
+  },
+  "summary": "<p>A rooftop garden feeds the office through the winter.</p>",
+  "tag": [
+    {
+      "type": "Mention",
+      "href": "https://objectstorage.example/actor/01F6A3WEYKDJCVRHS68XRB9S8A",
+      "name": "Kai Balogun",
+      "attributedTo": [
+        "https://chat.example/objects/bac2be51-688f-4e5b-87b7-4b48900f59b9",
+        {
+          "type": "Organization",
+          "id": "tag:relay.example,2024:actor/6340",
+          "name": "Nova Balogun",
+          "preferredUsername": "xu"
+        },
+        {
+          "type": "Link",
+          "href": "https://photos.example/actor/01MEY5S2CCWTRY8CVEPFGM786B",
+          "rel": "canonical"
+        }
+      ],
+      "height": 69,
+      "mediaType": "image/png",
+      "rel": "urn:uuid:2dcb914d-3a9a-4e9f-8509-b0eedecf750b"
+    },
+    {
+      "type": "Note",
+      "id": "tag:social.example,2025:hashtag/3356",
+      "name": "#perennials"
+    }
+  ],
+  "target": [
+    "https://social.example/objects/fdcb16ed-c0c4-456e-bf90-319307dd4672",
+    "tag:aggregator.example,2025:move/3356",
+    "https://relay.example/objects/02fcf9c5-d7df-4429-88f3-350884e5ba74"
+  ],
+  "updated": "2022-11-21T02:56:38Z",
+  "url": [
+    {
+      "type": "Link",
+      "href": "tag:gateway.example,2026:move/3356",
+      "hreflang": "en",
+      "mediaType": "application/ld+json",
+      "nameMap": {
+        "de": "Seedlings harden off in the cold frame until June. (de)",
+        "ga": "Seedlings harden off in the cold frame until June. (ga)"
+      },
+      "rel": "did:key:zQPRB2TnNsPHEDLCSnBQQH",
+      "width": 9579
+    },
+    {
+      "type": "Link",
+      "href": "https://relay.example/user/mika/move/3356",
+      "attributedTo": [
+        "https://objectstorage.example/actor/371",
+        {
+          "type": "Application",
+          "id": "urn:uuid:91c4714f-d016-4255-9505-357640ab1806",
+          "name": "Quinn Dlamini",
+          "preferredUsername": "mika"
+        },
+        {
+          "type": "Link",
+          "href": "https://objectstorage.example/user/dev/actor/7854"
+        }
+      ],
+      "hreflang": "en",
+      "preview": "urn:uuid:2c86ee1c-30f8-45e7-8c36-e07d81be9acd",
+      "rel": "tag:files.example,2026:link/3356"
+    },
+    {
+      "type": "Link",
+      "href": "https://photos.example/user/sam/move/3356",
+      "height": 6448,
+      "hreflang": "ga",
+      "mediaType": "image/jpeg",
+      "rel": "urn:uuid:bb2218bd-bc71-46de-a9e1-3a18bf875344"
+    }
+  ],
+  "actionStatus": "https://schema.org/FailedActionStatus"
+}

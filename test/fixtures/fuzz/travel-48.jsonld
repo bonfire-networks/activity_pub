@@ -1,0 +1,155 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/activitystreams",
+    "https://w3id.org/fep/7502"
+  ],
+  "id": "tag:microblog.example,2024:travel/48",
+  "type": "Travel",
+  "actor": [
+    "https://files.example/actor/01ET4HPH9RG90XBQ3HM9B88G11",
+    {
+      "type": "Service",
+      "id": "https://aggregator.example/objects/536f72a2-6a84-449f-92a9-df546d0fdb83",
+      "name": "Ana Okonkwo"
+    },
+    {
+      "type": "Link",
+      "href": "did:web:calendar.example:users:ana"
+    }
+  ],
+  "attachment": [
+    {
+      "type": "Link",
+      "href": "urn:uuid:a8e206de-a9cb-4402-9d3d-454dae36bbed",
+      "rel": "enclosure"
+    },
+    {
+      "type": "Link",
+      "href": "urn:uuid:ae973084-c9cc-47a6-9c99-48a10e1c22d5",
+      "mediaType": "video/mp4",
+      "rel": "alternate"
+    }
+  ],
+  "attributedTo": [
+    {
+      "type": "Organization",
+      "id": "tag:photos.example,2026:actor/2314",
+      "name": "Xu Okafor",
+      "inbox": "https://relay.example/user/xu/inbox"
+    },
+    {
+      "type": "Group",
+      "id": "did:web:microblog.example:users:nova",
+      "name": "Dev Balogun",
+      "inbox": "https://photos.example/user/nova/inbox"
+    },
+    {
+      "type": "Service",
+      "id": "https://relay.example/actor/6770",
+      "name": "Ana Okafor",
+      "preferredUsername": "mika"
+    },
+    {
+      "type": "Person",
+      "id": "https://aggregator.example/actor/bVsPC8bpNl8rJ5J_Y3Mcf",
+      "name": "Dev Okafor",
+      "preferredUsername": "mika",
+      "inbox": "https://social.example/user/mika/inbox"
+    }
+  ],
+  "audience": {
+    "type": "Group",
+    "id": "https://gateway.example/user/mika/actor/2862",
+    "name": "Ana Okonkwo",
+    "inbox": "https://microblog.example/user/ana/inbox"
+  },
+  "duration": "PT3H8M21S",
+  "endTime": "2024-10-06T01:21:36Z",
+  "generator": [
+    "tag:aggregator.example,2024:travel/48",
+    "https://chat.example/travel/01NH2E2VRRZZ9T9J11C9KJTTWK",
+    "https://social.example/user/lin/travel/48"
+  ],
+  "icon": [
+    "https://objectstorage.example/media/jeHX7k12ogaRi7s1QYOm5.jpg",
+    {
+      "type": "Image",
+      "url": "https://photos.example/media/HrkkNZYJ1skVvHY9C3cQh.jpg",
+      "mediaType": "image/jpeg"
+    }
+  ],
+  "location": [
+    {
+      "type": "Place",
+      "name": "Nova's bench",
+      "latitude": 52.3722,
+      "longitude": 124.405
+    },
+    {
+      "type": "Link",
+      "href": "https://photos.example/user/nova/place/48",
+      "mediaType": "application/ld+json",
+      "rel": "canonical"
+    }
+  ],
+  "mediaType": "video/mp4",
+  "name": "Rainwater barrels line the north fence by the tool shed.",
+  "origin": [
+    "tag:chat.example,2025:travel/48",
+    {
+      "type": "Note",
+      "id": "urn:uuid:89e1ddbf-9125-4aac-b15e-a54adaa8c2d5"
+    }
+  ],
+  "preview": [
+    {
+      "type": "Link",
+      "href": "tag:files.example,2024:travel/48",
+      "mediaType": "image/jpeg",
+      "rel": "webmention"
+    },
+    {
+      "type": "Link",
+      "href": "https://photos.example/objects/ac8378d7-a5a3-459f-b7ce-e20a33023586",
+      "mediaType": "image/jpeg",
+      "rel": "canonical"
+    },
+    {
+      "type": "Link",
+      "href": "https://gateway.example/travel/48",
+      "mediaType": "audio/mpeg",
+      "rel": "alternate"
+    }
+  ],
+  "replies": "https://calendar.example/collection/48",
+  "result": "https://aggregator.example/user/dev/travel/7e84d706-b4c0-41ec-b53c-808935360abd",
+  "source": {
+    "content": "A rooftop garden feeds the office through the winter.",
+    "mediaType": "text/bbcode"
+  },
+  "startTime": "2020-06-24T17:25:14Z",
+  "summary": "<p>Rainwater barrels line the <strong>north fence</strong>.</p>",
+  "tag": [
+    "urn:uuid:b540adab-6be1-421d-85ba-f51f1d41335f",
+    {
+      "type": "Note",
+      "id": "https://microblog.example/hashtag/01PN74ENKEHCDWPFKJR09P3V12",
+      "name": "#polytunnel"
+    }
+  ],
+  "target": {
+    "type": "Note",
+    "id": "https://relay.example/objects/9433e6cc-9322-4ebb-b521-90b52c6544b4",
+    "name": "seedlings",
+    "content": "The collective votes on new plots every equinox."
+  },
+  "to": [
+    {
+      "type": "Service",
+      "id": "https://objectstorage.example/user/kai/actor/0adc9db5-2741-40a8-8ed2-c35048d75dc4",
+      "name": "Kai Balogun"
+    },
+    "http://www.w3.org/ns/auth/acl#AuthenticatedAgent"
+  ],
+  "updated": "2022-08-08T21:04:42Z"
+}

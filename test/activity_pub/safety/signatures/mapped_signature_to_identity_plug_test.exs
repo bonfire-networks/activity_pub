@@ -67,6 +67,51 @@ defmodule ActivityPub.Web.Plugs.MappedSignatureToIdentityPlugTest do
     assert %{valid_signature: false} == conn.assigns
   end
 
+  describe "a payload whose actor is a `Link` or an embedded object" do
+    @signer "https://mastodon.local/users/admin"
+    @other "https://niu.local/users/rye"
+
+    defp signed_by_admin(actor) do
+      conn =
+        build_conn(:post, "/doesntmattter", %{"actor" => actor})
+        |> set_signature(@signer)
+
+      {:ok, {:RSAPublicKey, _, _}} = Signatures.fetch_fresh_public_key(conn)
+
+      MappedSignatureToIdentityPlug.call(conn, %{})
+    end
+
+    test "is mapped to the signer, when it is who the `Link` links to" do
+      conn = signed_by_admin(%{"type" => "Link", "href" => @signer})
+
+      assert %{valid_signature: true, current_actor: %{ap_id: @signer}} = conn.assigns
+    end
+
+    test "is not mapped to a signer whom the `Link` doesn't link to, even when its `id` names them" do
+      for link <- [
+            %{"type" => "Link", "href" => @other},
+            %{"type" => "Link", "href" => @other, "id" => @signer}
+          ] do
+        assert %{valid_signature: false} == signed_by_admin(link).assigns
+      end
+    end
+
+    test "is not valid when the signer is unknown, instead of crashing" do
+      for actor <- [
+            %{"type" => "Link", "href" => @other},
+            %{"type" => "Person", "id" => @other},
+            [%{"type" => "Person", "id" => @other}]
+          ] do
+        conn =
+          build_conn(:post, "/doesntmattter", %{"actor" => actor})
+          |> set_signature("https://unknown.local/users/nobody")
+          |> MappedSignatureToIdentityPlug.call(%{})
+
+        assert %{valid_signature: false} == conn.assigns
+      end
+    end
+  end
+
   # a payload that names no top-level `actor` still has an author: the `attributedTo` of the object it carries
   describe "a payload naming no top-level actor" do
     defp create_with_only(author_id) do

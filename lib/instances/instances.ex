@@ -458,39 +458,75 @@ defmodule ActivityPub.Instances do
 
   defp software_from_nodeinfo(_), do: nil
 
-  defp maybe_infer_format_from_software(host, %{name: name, version: version}) do
+  defp maybe_infer_format_from_software(host, software) do
     # Skip if format is already cached
     if is_nil(SignaturesAdapter.get_signature_format(host)) do
-      case Map.get(rfc9421_software(), name) do
-        # All versions support it
-        :any ->
-          SignaturesAdapter.maybe_put_signature_format(host, :rfc9421)
-
-        min_version when is_binary(min_version) ->
-          if version_gte?(version || "", min_version) do
-            SignaturesAdapter.maybe_put_signature_format(host, :rfc9421)
-          end
-
-        _ ->
-          :ok
-      end
+      if version_supported?(software, rfc9421_software()),
+        do: SignaturesAdapter.maybe_put_signature_format(host, :rfc9421),
+        else: :ok
     end
   end
 
-  defp version_gte?(version, min_version) do
-    # Extract leading semver-like portion (e.g. "4.5.0-nightly" -> "4.5.0")
-    parse = fn v ->
-      case Regex.run(~r/^(\d+(?:\.\d+)*)/, v) do
-        [_, semver] -> String.split(semver, ".") |> Enum.map(&String.to_integer/1)
-        _ -> []
-      end
+  @doc """
+  Whether a server's software, as `software/2` answers it, is in a map of software name to the minimum version, or `:any` for all versions (such as `config :activity_pub, :rfc9421_software`). As in semver, a pre-release comes before its release: a minimum of "1.2.0" leaves out "1.2.0-rc.1", and one of "1.2.0-rc.2" takes that, later ones and "1.2.0". When either isn't semver, they are compared by their numbers, however many ("26.12", "v1.2.3", "1.2.0.4"), then by the pre-release named after them ("4.3.0beta1", "1.2.0_rc1"). One with no version number in it ("develop", a commit) counts only for `:any`.
+  """
+  def version_supported?(%{name: name} = software, supported) do
+    case Map.get(supported, name) do
+      :any -> true
+      min_version when is_binary(min_version) -> version_gte?(software[:version], min_version)
+      _ -> false
     end
+  end
 
-    case {parse.(version), parse.(min_version)} do
-      {[], _} -> false
-      {_, []} -> true
-      {v, m} -> v >= m
+  def version_supported?(_, _), do: false
+
+  defp version_gte?(version, min_version) when is_binary(version) do
+    with {:ok, semver} <- Version.parse(version),
+         {:ok, min_semver} <- Version.parse(min_version) do
+      Version.compare(semver, min_semver) != :lt
+    else
+      _ -> loose_version_gte?(loose_version(version), loose_version(min_version))
     end
+  end
+
+  defp version_gte?(_version, _min_version), do: false
+
+  defp loose_version_gte?(nil, _min_version), do: false
+  defp loose_version_gte?(_version, nil), do: false
+  defp loose_version_gte?(version, min_version), do: version >= min_version
+
+  # the first version number at the start or after a space (a release name can come first), as what sorts in order: its numbers, then 0 for a pre-release or 1 for a release, then what the pre-release is called. A lone number run into letters is a commit rather than a version
+  defp loose_version(version) do
+    case Regex.run(
+           ~r/(?:^|\s)v?(\d++(?:\.\d++)++|\d++(?![a-z]))(?:[-_~.]?((?:alpha|beta|rc|pre|dev|snapshot|nightly)[^\s+]*))?/,
+           String.downcase(version)
+         ) do
+      [_, numbers] -> {version_numbers(numbers), 1, []}
+      [_, numbers, pre] -> {version_numbers(numbers), 0, pre_release_parts(pre)}
+      nil -> nil
+    end
+  end
+
+  # "26.12" is "26.12.0"
+  defp version_numbers(numbers) do
+    numbers
+    |> String.split(".")
+    |> Enum.map(&String.to_integer/1)
+    |> Enum.reverse()
+    |> Enum.drop_while(&(&1 == 0))
+    |> Enum.reverse()
+  end
+
+  # numbers as numbers, so "rc.10" comes after "rc.2"
+  defp pre_release_parts(pre) do
+    ~r/\d+|[a-z]+/
+    |> Regex.scan(pre)
+    |> Enum.map(fn [part] ->
+      case Integer.parse(part) do
+        {number, ""} -> number
+        _ -> part
+      end
+    end)
   end
 
   defp maybe_store_application_actor(host, links) when is_list(links) do

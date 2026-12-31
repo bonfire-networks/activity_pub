@@ -1,0 +1,148 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/activitystreams",
+    "https://purl.archive.org/miscellany"
+  ],
+  "id": "https://calendar.example/group/279",
+  "type": [
+    "Group",
+    "vcard:Group"
+  ],
+  "attributedTo": {
+    "type": "Service",
+    "id": "https://calendar.example/user/xu/actor/3233",
+    "name": "Xu Dlamini",
+    "preferredUsername": "dev",
+    "inbox": "https://gateway.example/user/kai/inbox"
+  },
+  "audience": "tag:calendar.example,2024:actor/7161",
+  "cc": "as:Public",
+  "content": "<p>Rainwater barrels line the <strong>north fence</strong>.</p>",
+  "context": [
+    {
+      "type": "Page",
+      "id": "https://aggregator.example/note/EC_uuUwGTMOv8NyBmthd7"
+    },
+    {
+      "type": "Link",
+      "href": "tag:social.example,2025:group/279",
+      "mediaType": "image/jpeg",
+      "rel": "webmention"
+    }
+  ],
+  "duration": "PT3H49M45S",
+  "endTime": "2020-12-12T07:45:17Z",
+  "following": "urn:uuid:c32eaff0-64ae-46f8-9ef8-600306e284e0",
+  "generator": [
+    {
+      "type": "Note",
+      "id": "https://microblog.example/user/nova/note/3082"
+    },
+    {
+      "type": "Link",
+      "href": "https://photos.example/user/kai/group/c7a7e694-98ae-4028-a7cf-e0d1cf46d92b",
+      "mediaType": "image/png"
+    }
+  ],
+  "icon": {
+    "type": "Image",
+    "url": "https://aggregator.example/media/7cx1Jx_F8quL1u9I3A-pY.jpg",
+    "mediaType": "image/png"
+  },
+  "image": [
+    {
+      "type": "Image",
+      "url": "https://microblog.example/media/pL_g5MnwG3Wd49ZLDjfFh.jpg",
+      "mediaType": "image/png"
+    },
+    {
+      "type": "Link",
+      "href": "https://social.example/media/NifZPf2sOl7Zd8wGZ0GN4.jpg"
+    }
+  ],
+  "inReplyTo": [
+    {
+      "type": "Link",
+      "href": "did:key:zTmiOqvqZKZVcBvI0emlQU",
+      "mediaType": "text/html"
+    },
+    {
+      "type": "Link",
+      "href": "https://objectstorage.example/objects/b5f0ee09-b477-45f2-bc7c-ef1bdd6c8227",
+      "mediaType": "image/png",
+      "rel": "webmention"
+    },
+    {
+      "type": "Link",
+      "href": "did:key:zTHISypZVgfs9J0VlSVqfQ",
+      "mediaType": "video/mp4"
+    },
+    {
+      "type": "Link",
+      "href": "https://objectstorage.example/user/dev/group/279",
+      "mediaType": "video/mp4",
+      "rel": "webmention"
+    }
+  ],
+  "inbox": "https://social.example/objects/3df5d527-8002-4fc0-bba0-a225b9d2775c",
+  "liked": "did:plc:V4YaHtnI9pr0tALKpyf0U",
+  "likes": "https://microblog.example/user/ana/group/3e0c78c5-2891-4905-8127-d8ccb752ec91",
+  "location": [
+    {
+      "type": "Link",
+      "href": "https://chat.example/user/xu/place/279",
+      "mediaType": "video/mp4"
+    },
+    {
+      "type": "Link",
+      "href": "urn:uuid:79b88899-03d7-4e9e-ab04-e7aec21ba6e1"
+    }
+  ],
+  "mediaType": "audio/mpeg",
+  "outbox": "urn:uuid:da0de350-bc11-4735-9505-5f0a482cb798",
+  "preview": [
+    "tag:chat.example,2024:group/279",
+    "https://calendar.example/group/279"
+  ],
+  "published": "2023-03-11T12:37:45Z",
+  "replies": {
+    "type": "Collection",
+    "id": "https://social.example/user/ana/collection/de5b7e76-d29b-451e-914d-ca858d4c1163"
+  },
+  "shares": "https://chat.example/objects/63207db2-1726-434d-a919-d7e43beea871",
+  "startTime": "2022-01-18T01:34:05Z",
+  "streams": "https://social.example/group/279",
+  "summary": "<p>The collective votes on new plots <em>every equinox</em>.</p>",
+  "tag": [
+    {
+      "type": "Link",
+      "href": "https://relay.example/user/quinn/hashtag/4a9536f4-cf69-4ea3-95eb-2712b9af96a7"
+    },
+    {
+      "type": "Link",
+      "href": "https://microblog.example/hashtag/279",
+      "mediaType": "text/html",
+      "rel": "preview"
+    }
+  ],
+  "to": [
+    {
+      "type": "Group",
+      "id": "https://chat.example/actor/9554",
+      "name": "Kai Okonkwo",
+      "preferredUsername": "xu",
+      "inbox": "https://calendar.example/user/sam/inbox"
+    },
+    {
+      "type": "Organization",
+      "id": "tag:photos.example,2024:actor/6449",
+      "name": "Xu Dlamini"
+    }
+  ],
+  "updated": "2026-09-07T11:32:45Z",
+  "vcard:hasFN": "Dev Mbeki",
+  "vcard:hasEmail": "mailto:lin@calendar.example",
+  "vcard:hasNickname": "lin",
+  "manuallyApprovesFollowers": false,
+  "movedTo": "https://gateway.example/actors/rw6QUKBx5HgvFitalsjTm"
+}

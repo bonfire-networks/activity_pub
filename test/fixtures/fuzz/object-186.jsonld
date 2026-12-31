@@ -1,0 +1,184 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/activitystreams",
+    "https://w3id.org/fep/4f18"
+  ],
+  "type": "Object",
+  "altitude": 32.4616,
+  "attachment": {
+    "type": "Article",
+    "id": "https://photos.example/note/5195"
+  },
+  "attributedTo": {
+    "type": "Group",
+    "id": "https://photos.example/objects/0b01dccc-1956-4f1c-83da-114a3dab0f2f",
+    "name": "Sam Balogun",
+    "preferredUsername": "nova"
+  },
+  "audience": [
+    "https://files.example/user/kai/actor/7ed2ca0f-d704-4e74-8c66-0839d5512ecb",
+    {
+      "type": "Service",
+      "id": "https://microblog.example/actor/01EYD8V25FDAJ5MBSMTV1BES2D",
+      "name": "Quinn Okonkwo",
+      "preferredUsername": "kai"
+    }
+  ],
+  "bcc": [
+    "urn:uuid:0432a87e-e6f0-424a-8b24-39cad932601c",
+    {
+      "type": "Person",
+      "id": "https://gateway.example/user/mika/actor/6392",
+      "name": "Dev Dlamini",
+      "preferredUsername": "xu"
+    },
+    {
+      "type": "Link",
+      "href": "https://objectstorage.example/user/lin/actor/993"
+    }
+  ],
+  "contentMap": {
+    "ga": "The collective votes on new plots every equinox. (ga)",
+    "de": "The collective votes on new plots every equinox. (de)"
+  },
+  "context": [
+    {
+      "type": "Document",
+      "id": "https://objectstorage.example/objects/6400b576-0ebc-49ba-b1e4-893dbf0a0cbd",
+      "name": "orchard"
+    },
+    {
+      "type": "Link",
+      "href": "https://microblog.example/user/dev/object/30fcca25-8660-44ad-b781-209b85424fb4",
+      "mediaType": "text/html"
+    }
+  ],
+  "duration": "PT8H11M36S",
+  "generator": [
+    {
+      "type": "Document",
+      "id": "https://photos.example/objects/5363e87d-8884-4f51-9ade-48689550dc14"
+    },
+    {
+      "type": "Link",
+      "href": "https://files.example/object/186",
+      "mediaType": "text/html",
+      "rel": "alternate"
+    }
+  ],
+  "icon": [
+    {
+      "type": "Image",
+      "url": "https://photos.example/media/fxQa41ENSGdkaGn5F2VIv.jpg",
+      "mediaType": "image/png"
+    },
+    {
+      "type": "Link",
+      "href": "https://photos.example/media/9Ey3yEi22vtscsc4SmNZS.jpg"
+    }
+  ],
+  "image": {
+    "type": "Link",
+    "href": "https://objectstorage.example/media/aMGocRL4keT4qf5qx_DRp.jpg"
+  },
+  "location": {
+    "type": "Link",
+    "href": "https://objectstorage.example/user/rio/place/186",
+    "rel": "alternate"
+  },
+  "mediaType": "audio/mpeg",
+  "nameMap": {
+    "fr": "Seedlings harden off in the cold frame until June. (fr)",
+    "mi": "Seedlings harden off in the cold frame until June. (mi)"
+  },
+  "preview": [
+    "https://photos.example/object/01EKPYZF83K0DPCKSR6CK542TJ",
+    {
+      "type": "Page",
+      "id": "did:plc:7mCyjfcCEoqmq8Xpu98jO",
+      "name": "apiary",
+      "content": "Rainwater barrels line the north fence by the tool shed."
+    }
+  ],
+  "replies": {
+    "type": "Collection",
+    "id": "https://microblog.example/collection/kKLpa0NwZJqxPGzzGheuu"
+  },
+  "source": {
+    "content": "<p>A rooftop garden feeds the office through the winter.</p>",
+    "mediaType": "text/markdown"
+  },
+  "startTime": "2023-06-27T21:31:33Z",
+  "summaryMap": {
+    "en": "Compost turning day falls on the first Saturday of May. (en)",
+    "mi": "Compost turning day falls on the first Saturday of May. (mi)"
+  },
+  "tag": [
+    {
+      "type": "Mention",
+      "href": "https://aggregator.example/actor/5449",
+      "name": "Ana Balogun",
+      "attributedTo": [
+        {
+          "type": "Application",
+          "id": "https://microblog.example/actor/8245",
+          "name": "Lin Mbeki"
+        },
+        {
+          "type": "Application",
+          "id": "https://calendar.example/objects/4158f9a6-e944-4d9a-9aca-4b2038da5433",
+          "name": "Quinn Dlamini",
+          "preferredUsername": "xu"
+        }
+      ],
+      "height": 1703,
+      "preview": [
+        {
+          "type": "Page",
+          "id": "https://gateway.example/note/8621",
+          "name": "compost",
+          "content": "Rainwater barrels line the north fence by the tool shed."
+        },
+        {
+          "type": "Link",
+          "href": "https://files.example/user/rio/mention/85d37303-6920-4994-8a8f-31c7cc4baba9",
+          "mediaType": "image/png"
+        }
+      ],
+      "rel": "urn:uuid:f75215f6-00b2-42ef-8b85-76d484ae3edb",
+      "width": 891
+    },
+    {
+      "type": "Note",
+      "id": "https://aggregator.example/hashtag/01NNTVD55AXMFFCB3DM4HCZ75X",
+      "name": "#polytunnel"
+    }
+  ],
+  "to": [
+    "https://relay.example/actor/1391",
+    "https://microblog.example/actor/ls4c2sL_57IyGeld3yg2P",
+    "https://chat.example/actor/01FFXR0PS8X1HS8EGRVZ207ZBY"
+  ],
+  "url": [
+    {
+      "type": "Link",
+      "href": "https://aggregator.example/object/uUZDk1eYlEUr5gSCfXtVA",
+      "height": 4514,
+      "preview": [
+        "https://social.example/objects/e2c55b36-4f33-446d-bf02-b5158f21676a",
+        "did:key:z1VuBBXeV4EtCkRHxyIH1H",
+        "https://objectstorage.example/link/Op9x4BDI0L24baCs9mTVt",
+        "https://relay.example/link/186"
+      ],
+      "width": 2628
+    },
+    {
+      "type": "Link",
+      "href": "https://microblog.example/object/01FS7W8TAWRSQ5NHR41MQWC8KD",
+      "name": "Rainwater barrels line the north fence by the tool shed.",
+      "rel": "did:web:objectstorage.example:users:xu",
+      "width": 9861
+    }
+  ],
+  "networkTime": 4289588295700661546
+}

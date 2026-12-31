@@ -102,13 +102,19 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
   # Every delivery we accept goes on with the document as it reached us (`data_received:`), so it can be relayed unchanged (a group's Announce of it): whatever the handling normalises, this stays as the author sent it.
   # A reply in one of our users' threads is then forwarded to their followers (`Forwarder`). Whom it goes to is asked before handling it, since a `Delete` takes away the reply it is found through.
   # `job` is the Oban job handling it, for `Worker.note/3`; never put in `opts`, which go on to the handling
-  defp handle_received(params, opts, job \\ nil) do
+  defp handle_received(params, opts, job) do
+    opts = opts ++ retrying(job)
+
     case signature_in_body(params, opts, job) do
       {:ok, opts} -> do_handle_received(params, opts)
-      {:refetch, why} -> refetch_or_cancel(params, why)
+      {:refetch, why} -> refetch_or_cancel(params, why, job)
       {:cancel, _reason} = cancel -> cancel
     end
   end
+
+  # on another attempt, what an earlier one stored without the adapter handling it is not a duplicate (`Object.retry_of?/3`)
+  defp retrying(%Oban.Job{attempt: attempt}) when attempt > 1, do: [retrying: true]
+  defp retrying(_job), do: []
 
   # Accepted over an HTTP signature: a proof or LD signature in the body is checked too, so what is stored says it vouched for the document. Accepted another way, it was what vouched for it, or was checked already.
   defp signature_in_body(params, opts, job) do
@@ -214,10 +220,10 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
         # the proof names who made the document, just as a verified HTTP signature names who sent it, so it stands as the author of one that names none (e.g. relay-forwarded)
         Untangle.info("Valid integrity proof from #{controller}, processing activity")
 
-        handle_received(params,
-          from_inbox: true,
-          authenticated: :integrity_proof,
-          signed_by: controller
+        handle_received(
+          params,
+          [from_inbox: true, authenticated: :integrity_proof, signed_by: controller],
+          job
         )
         |> reachable_if_ok(params)
 
@@ -274,7 +280,7 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
 
     if fetch_fresh_public_key? and HTTPSignatures.validate(headers) do
       Untangle.debug("HTTP signature valid after key re-fetch, processing activity")
-      handle_received(params, from_inbox: true) |> reachable_if_ok(params)
+      handle_received(params, [from_inbox: true], job) |> reachable_if_ok(params)
     else
       # the actor's own HTTP signature, which still fails: a signature that does not hold. One by somebody else (a relay passing it on) says nothing about this actor either way
       {invalid?, reasons} =
@@ -299,10 +305,10 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
 
               # an LD signature verifies an identity just as an HTTP signature does, so it can stand
               # as the author of a document that names none (e.g. relay-forwarded)
-              handle_received(signed,
-                from_inbox: true,
-                authenticated: :ld_signature,
-                signed_by: creator
+              handle_received(
+                signed,
+                [from_inbox: true, authenticated: :ld_signature, signed_by: creator],
+                job
               )
               |> reachable_if_ok(signed)
             else
@@ -340,7 +346,7 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
 
   # A host counts as reachable only once a delivery from it is verified: one nobody signed says nothing about the host it names.
   defp reachable_if_ok({:ok, _} = result, params) do
-    ActivityPub.Instances.handle_successful_contact(params["actor"])
+    ActivityPub.Instances.handle_successful_contact(Object.get_ap_id(params["actor"]))
     result
   end
 
@@ -377,9 +383,9 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
         "Accept of Follow by id - validating against local Follow activity (URLs are typically unfetchable)"
       )
 
-      handle_received(params, from_inbox: true)
+      handle_received(params, [from_inbox: true], job)
     else
-      case refetch_from_origin(params) do
+      case refetch_from_origin(params, job) do
         {:ok, object} ->
           # its origin serves it: the host is there
           reachable_if_ok({:ok, object}, params)
@@ -397,7 +403,7 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
               {:accepted_anyway, if(invalid?, do: :invalid, else: :unsigned)}
             )
 
-            handle_received(params, from_inbox: true)
+            handle_received(params, [from_inbox: true], job)
           else
             reason =
               "Rejecting activity: no valid HTTP or LD signature#{because(reasons)}, and re-fetch from source failed (#{inspect(e, limit: 5, printable_limit: 200)})"
@@ -427,7 +433,7 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
   defp accept_anyway?(false = _invalid?), do: ActivityPub.Safety.accept_unsigned?()
 
   # the copy its origin serves, in place of the one delivered to us
-  defp refetch_from_origin(params) do
+  defp refetch_from_origin(params, job) do
     is_deleted? =
       Untangle.debug(
         is_in(params["type"], ["Delete", "Tombstone"]) or
@@ -437,14 +443,17 @@ defmodule ActivityPub.Federator.Worker.ReceiverHelpers do
 
     with id when is_binary(id) <- params["id"],
          {:ok, object} <-
-           Fetcher.fetch_fresh_object_from_id(id, return_tombstones: is_deleted?) do
+           Fetcher.fetch_fresh_object_from_id(
+             id,
+             [return_tombstones: is_deleted?] ++ retrying(job)
+           ) do
       Untangle.debug(object, "Activity verified by re-fetching from source")
       {:ok, object}
     end
   end
 
-  defp refetch_or_cancel(params, why) do
-    case refetch_from_origin(params) do
+  defp refetch_or_cancel(params, why, job) do
+    case refetch_from_origin(params, job) do
       {:ok, object} ->
         {:ok, object}
 

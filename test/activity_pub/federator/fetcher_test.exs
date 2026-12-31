@@ -33,6 +33,12 @@ defmodule ActivityPub.Federator.FetcherTest do
       assert object
     end
 
+    test "an id that isn't a web address is not found" do
+      for id <- ["urn:uuid:018252a2-9aa3-41f7-a90f-66328f37c963", "did:key:z6Mkabc"] do
+        assert {:error, :not_found} = Fetcher.fetch_fresh_object_from_id(id)
+      end
+    end
+
     test "fetches a pleroma actor" do
       {:ok, object} = Fetcher.fetch_object_from_id("https://mocked.local/users/karen")
 

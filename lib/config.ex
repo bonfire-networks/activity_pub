@@ -211,12 +211,13 @@ defmodule ActivityPub.Config do
   end
 
   defp is_in_guard(type, list) do
-    # handles list of types privided at runtime (only supports list of 1 or 2 types)
+    # handles list of types provided at runtime (only looks at the first 3, as a guard can't loop: use `type_in?/2` elsewhere)
     quote do
       unquote(type) in unquote(list) or
         (is_list(unquote(type)) and
            (hd(unquote(type)) in unquote(list) or
-              (length(unquote(type)) > 1 and hd(tl(unquote(type))) in unquote(list))))
+              (length(unquote(type)) > 1 and hd(tl(unquote(type))) in unquote(list)) or
+              (length(unquote(type)) > 2 and hd(tl(tl(unquote(type)))) in unquote(list))))
     end
   end
 

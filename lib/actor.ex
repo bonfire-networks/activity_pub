@@ -1081,8 +1081,9 @@ defmodule ActivityPub.Actor do
       {:ok, object} ->
         {:no_update, object}
 
+      # we don't hold the actor, or could not refetch it: the reason is kept as it is, as it decides whether the job is cancelled or retried (`ActivityPub.Federator.Worker.run_job/2`)
       e ->
-        error(e, "Cannot update a locally-unknown actor")
+        error(e)
     end
   end
 

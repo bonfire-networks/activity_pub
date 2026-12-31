@@ -96,6 +96,65 @@ defmodule ActivityPub.ObjectListCachedTest do
     assert b.data["id"] == canonical
   end
 
+  describe "looking up an address that is one object's id and another's url" do
+    defp remote_note(id, url) do
+      {:ok, note} =
+        %Object{}
+        |> Ecto.Changeset.change(%{
+          data: %{"id" => id, "url" => url, "type" => "Note"},
+          local: false,
+          public: true,
+          is_object: true
+        })
+        |> repo().insert()
+
+      note
+    end
+
+    test "gives the object whose id it is, whichever was stored first" do
+      for first <- [:the_object, :the_other] do
+        n = System.unique_integer([:positive])
+        id = "https://remote.test/objects/#{n}"
+        other_id = "https://remote.test/other/#{n}"
+
+        if first == :the_object do
+          remote_note(id, "https://remote.test/web/#{n}")
+          remote_note(other_id, id)
+        else
+          remote_note(other_id, id)
+          remote_note(id, "https://remote.test/web/#{n}")
+        end
+
+        assert {:ok, %{data: %{"id" => ^id}}} = Object.get_uncached(ap_id: id)
+      end
+    end
+
+    test "gives one of them when several objects share a url that is nobody's id" do
+      n = System.unique_integer([:positive])
+      url = "https://remote.test/web/#{n}"
+      remote_note("https://remote.test/objects/#{n}", url)
+      remote_note("https://remote.test/other/#{n}", url)
+
+      assert {:ok, %{data: %{"url" => ^url}}} = Object.get_uncached(ap_id: url)
+    end
+
+    test "doesn't give an object of another server that claims the address as its url" do
+      n = System.unique_integer([:positive])
+      address = "https://remote.test/objects/#{n}"
+      remote_note("https://impostor.test/objects/#{n}", address)
+
+      assert {:error, :not_found} = Object.get_uncached(ap_id: address)
+      assert [] = Object.many(Object.query(ap_id: [address]))
+    end
+
+    test "gives nothing for a url with no host, though the id has none either" do
+      n = System.unique_integer([:positive])
+      remote_note("tag:impostor.test,2024:#{n}", "did:key:#{n}")
+
+      assert {:error, :not_found} = Object.get_uncached(ap_id: "did:key:#{n}")
+    end
+  end
+
   test "resolves pointer-ULID refs" do
     # a real pointer with no ap_object yet (local users resolve via the adapter, not ap_object)
     pointer_id = local_actor().user.id

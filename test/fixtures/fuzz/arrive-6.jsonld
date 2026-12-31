@@ -1,0 +1,148 @@
+{
+  "@context": "https://www.w3.org/ns/activitystreams",
+  "type": [
+    "Arrive",
+    "IntransitiveActivity"
+  ],
+  "altitude": -52.2135,
+  "attributedTo": [
+    "https://chat.example/objects/3f5a2ded-77c4-459c-8ff0-254c5420587f",
+    "https://gateway.example/actor/6065"
+  ],
+  "audience": [
+    "https://chat.example/objects/92d9e3ac-1ccb-4f8f-a583-7892c09364c4",
+    "https://files.example/actor/5eS39GV3nj5zQFtGeOXbU",
+    "https://gateway.example/actor/4122"
+  ],
+  "bcc": [
+    "https://aggregator.example/user/dev/actor/6827",
+    "https://calendar.example/actor/XSvOCIX2lGNqlhUdQ6QAv"
+  ],
+  "cc": {
+    "type": "Link",
+    "href": "https://social.example/actor/01FVDCFMESZX1Z9CT7QS0CXXTY",
+    "mediaType": "application/ld+json"
+  },
+  "content": "<p>Rainwater barrels line the <strong>north fence</strong>.</p>",
+  "context": [
+    {
+      "type": "Note",
+      "id": "urn:uuid:3ba16d31-d4f9-4908-8cc2-21065b3f788e"
+    },
+    {
+      "type": "Page",
+      "id": "https://aggregator.example/user/rio/note/d59a1b15-e076-4843-ae21-36d917623f70",
+      "name": "harvest",
+      "content": "Seedlings harden off in the cold frame until June."
+    }
+  ],
+  "duration": "PT9H51M42S",
+  "endTime": "2019-07-14T10:07:42Z",
+  "generator": [
+    "https://chat.example/user/quinn/arrive/5ecd0ccd-c122-4e1a-8f7b-7607fcab7eb7",
+    "https://social.example/user/xu/arrive/31b23501-6530-4c1a-8ded-7bdef41b401f",
+    "https://microblog.example/user/quinn/arrive/6",
+    "https://gateway.example/arrive/C_bzO66YMXBO63YSE2JsF"
+  ],
+  "image": [
+    {
+      "type": "Link",
+      "href": "https://social.example/media/W5CnpSQqQpev1uDaEUKdp.jpg"
+    },
+    {
+      "type": "Link",
+      "href": "https://objectstorage.example/media/tunYFBqNe24hK4uvsjmvK.jpg"
+    },
+    {
+      "type": "Link",
+      "href": "https://gateway.example/media/oqK6jLEPQ_NgVgflh041j.jpg"
+    }
+  ],
+  "location": [
+    {
+      "type": "Place",
+      "name": "Sam's allotment"
+    },
+    {
+      "type": "Place",
+      "name": "Sam's bench",
+      "latitude": -4.6047,
+      "longitude": 18.5765
+    },
+    {
+      "type": "Place",
+      "name": "Xu's bench",
+      "latitude": 15.8411,
+      "longitude": -107.0109,
+      "radius": 373.96,
+      "units": "feet"
+    }
+  ],
+  "mediaType": "image/png",
+  "preview": [
+    {
+      "type": "Link",
+      "href": "https://aggregator.example/arrive/aic3zCExthoN_STwzJbkg",
+      "mediaType": "audio/mpeg",
+      "rel": "canonical"
+    },
+    {
+      "type": "Link",
+      "href": "https://files.example/user/sam/arrive/1c431fa0-fe83-42df-ae0c-ef064c3d1f9f",
+      "mediaType": "text/plain",
+      "rel": "enclosure"
+    },
+    {
+      "type": "Link",
+      "href": "https://chat.example/user/xu/arrive/6aab8a19-62e9-47eb-8b10-efc40c2b61cb",
+      "mediaType": "image/png"
+    },
+    {
+      "type": "Link",
+      "href": "https://social.example/arrive/01JPWDYGDMK1KHSX7VJT23BM6W"
+    }
+  ],
+  "published": "2019-06-28T12:52:20Z",
+  "replies": "https://chat.example/user/xu/collection/f93def46-9da8-454a-b8ee-262125315e77",
+  "source": {
+    "content": "<p>The collective votes on new plots <em>every equinox</em>.</p>",
+    "mediaType": "text/markdown"
+  },
+  "startTime": "2025-01-27T16:30:59Z",
+  "summary": "Compost turning day falls on the first Saturday of May.",
+  "tag": [
+    "https://relay.example/user/quinn/hashtag/72afbcbb-d0de-41cc-b4cb-2f4db91f388f",
+    "https://gateway.example/hashtag/01NTEFQQY4ABF4WFXEQ9MXF4XG",
+    "https://aggregator.example/user/ana/hashtag/6"
+  ],
+  "target": [
+    "https://relay.example/objects/da9a0fe2-c047-426f-b1e3-b22a8fc7c7f3",
+    "https://objectstorage.example/arrive/01JF71PDNJ5W4BHX9MD71DEGTC"
+  ],
+  "to": [
+    {
+      "type": "Person",
+      "id": "https://aggregator.example/actor/01J2JHGQ3M0YNN114K09QZFMQ2",
+      "name": "Dev Okafor"
+    },
+    {
+      "type": "Organization",
+      "id": "https://chat.example/actor/01NG4HM2A6E5Z841TJ83RRH9ZR",
+      "name": "Quinn Okafor",
+      "inbox": "https://social.example/user/kai/inbox"
+    },
+    {
+      "type": "Application",
+      "id": "https://aggregator.example/user/sam/actor/9591",
+      "name": "Dev Okonkwo",
+      "preferredUsername": "lin"
+    },
+    {
+      "type": "Group",
+      "id": "https://social.example/user/lin/actor/679aa5fd-20a8-47eb-b282-2d3f1bad9b9a",
+      "name": "Lin Okafor",
+      "inbox": "https://social.example/user/rio/inbox"
+    }
+  ],
+  "updated": "2026-07-04T21:22:59Z"
+}

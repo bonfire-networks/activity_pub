@@ -1,0 +1,146 @@
+{
+  "@context": "https://www.w3.org/ns/activitystreams",
+  "id": "urn:uuid:98182d7c-ff19-4b8e-bc9d-198e63943cbd",
+  "type": "Activity",
+  "altitude": -57.1198,
+  "attachment": [
+    "tag:objectstorage.example,2026:activity/158",
+    {
+      "type": "Link",
+      "href": "urn:uuid:dbc5173a-b8f0-486c-b97f-2c8144fd963b",
+      "mediaType": "text/plain",
+      "rel": "webmention"
+    }
+  ],
+  "bto": [
+    "https://files.example/actor/1170",
+    {
+      "type": "Person",
+      "id": "https://objectstorage.example/user/ana/actor/e5ecb0c3-cc71-4d91-a045-c44cae3198a1",
+      "name": "Rio Balogun",
+      "preferredUsername": "quinn"
+    }
+  ],
+  "cc": [
+    "https://aggregator.example/user/lin/actor/5ce06476-c86c-4659-9f6e-a36ec47c045d",
+    {
+      "type": "Group",
+      "id": "tag:social.example,2024:actor/3876",
+      "name": "Ana Dlamini"
+    },
+    {
+      "type": "Link",
+      "href": "https://chat.example/actor/zqKp4h00TqnHnyjfbH4uV",
+      "mediaType": "text/html",
+      "rel": "preview"
+    }
+  ],
+  "contentMap": {
+    "fr": "The collective votes on new plots every equinox. (fr)",
+    "en": "The collective votes on new plots every equinox. (en)"
+  },
+  "context": [
+    "https://objectstorage.example/user/rio/activity/158",
+    {
+      "type": "Page",
+      "id": "https://aggregator.example/note/6433",
+      "name": "greenhouse"
+    }
+  ],
+  "duration": "PT5H50M21S",
+  "endTime": "2025-05-10T01:37:44Z",
+  "instrument": {
+    "type": "Article",
+    "id": "https://microblog.example/user/ana/note/1252"
+  },
+  "location": {
+    "type": "Link",
+    "href": "https://chat.example/place/158"
+  },
+  "mediaType": "text/html",
+  "nameMap": {
+    "ga": "The collective votes on new plots every equinox. (ga)",
+    "fr": "The collective votes on new plots every equinox. (fr)"
+  },
+  "object": [
+    "https://microblog.example/activity/01J3FCMSFQCFV4AKXFE2G5EQDV",
+    {
+      "type": "Note",
+      "id": "did:plc:8jJXpx9yWd6E90xtH8deP",
+      "content": "The collective votes on new plots every equinox."
+    }
+  ],
+  "preview": [
+    "https://chat.example/activity/01FW46DYTFKTTAXBXBZAWC45RV",
+    {
+      "type": "Note",
+      "id": "urn:uuid:ab8a11c3-3234-44fe-b53d-69abcbe72582"
+    },
+    {
+      "type": "Link",
+      "href": "https://photos.example/objects/65faf991-041f-4244-bff0-107138dd4edd",
+      "mediaType": "text/plain",
+      "rel": "webmention"
+    }
+  ],
+  "replies": "https://relay.example/collection/158",
+  "result": [
+    {
+      "type": "Link",
+      "href": "https://aggregator.example/objects/04e7c307-3525-4210-a44a-ed03a1fe20dd",
+      "mediaType": "image/jpeg"
+    },
+    {
+      "type": "Link",
+      "href": "https://files.example/user/dev/activity/158"
+    }
+  ],
+  "startTime": "2020-05-01T18:48:03Z",
+  "summaryMap": {
+    "de": "Compost turning day falls on the first Saturday of May. (de)",
+    "fr": "Compost turning day falls on the first Saturday of May. (fr)"
+  },
+  "tag": [
+    {
+      "type": "Link",
+      "href": "https://chat.example/hashtag/158",
+      "mediaType": "video/mp4",
+      "rel": "webmention"
+    },
+    {
+      "type": "Link",
+      "href": "https://calendar.example/user/lin/hashtag/158",
+      "mediaType": "text/plain"
+    },
+    {
+      "type": "Link",
+      "href": "https://chat.example/hashtag/UQk7YaSaXgKkOZCvrZjkZ",
+      "mediaType": "text/plain"
+    }
+  ],
+  "target": [
+    {
+      "type": "Article",
+      "id": "urn:uuid:820cb69d-8607-4ac9-894b-4c3fb354f737"
+    },
+    {
+      "type": "Note",
+      "id": "https://files.example/user/mika/note/7b963bbe-1bf1-4820-9c23-4717615013cd",
+      "name": "seedlings",
+      "content": "The collective votes on new plots every equinox."
+    }
+  ],
+  "to": [
+    {
+      "type": "Group",
+      "id": "https://files.example/user/kai/actor/9386",
+      "name": "Kai Balogun"
+    },
+    {
+      "type": "Link",
+      "href": "https://objectstorage.example/objects/9aa5179c-a9b5-439a-8c65-f8267d220d54",
+      "mediaType": "audio/mpeg"
+    }
+  ],
+  "updated": "2019-09-04T11:57:17Z"
+}

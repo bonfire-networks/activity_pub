@@ -162,8 +162,14 @@ defmodule ActivityPub.Object do
     end
   end
 
-  defp get(ap_id: ap_id) when is_binary(ap_id),
-    do: one(query(ap_id: ap_id)) |> Arrows.ok(default_error: :not_found)
+  # the query matches a `url` too, which nothing keeps unique, so there may be several: the object whose id it is comes first, then the one we have held longest
+  defp get(ap_id: ap_id) when is_binary(ap_id) do
+    query(ap_id: ap_id)
+    |> order_by([o], desc: fragment("(?)->>'id' = ?", o.data, ^ap_id), asc: o.inserted_at)
+    |> limit(1)
+    |> one()
+    |> Arrows.ok(default_error: :not_found)
+  end
 
   defp get(ap_id: ap_id), do: get(ap_id)
 
@@ -216,12 +222,24 @@ defmodule ActivityPub.Object do
 
   # Each lookup key has a single-value head (optimal `=`) and a list head (batched `IN`),
   # pattern-matched — `get_cached/1` uses the former, the batched `list_cached/2` uses the latter.
+  # An object's `url` is whatever its sender wrote, so it may be the address of an object on another server, which this one must not be given for. Only a `url` on the same host as the object's `id` counts (an id with no host, eg. a `did:`, matches none).
+  # Limitation: the page address of an object whose server has its pages on another host than its ids is not found here, so it is fetched again
+  defmacrop url_on_host_of_id(object) do
+    quote do
+      fragment(
+        "nullif(lower(split_part(?->>'url', '/', 3)), '') = lower(split_part(?->>'id', '/', 3))",
+        unquote(object).data,
+        unquote(object).data
+      )
+    end
+  end
+
   def query(ap_id: ap_id) when is_binary(ap_id) do
     # lookup by canonical `id` *or* non-canonical `url` (md5-of-url hash index)
     from(object in Object,
       where:
         fragment("(?)->>'id' = ?", object.data, ^ap_id) or
-          fragment("md5(?->>'url') = md5(?)", object.data, ^ap_id)
+          (fragment("md5(?->>'url') = md5(?)", object.data, ^ap_id) and url_on_host_of_id(object))
     )
   end
 
@@ -234,7 +252,7 @@ defmodule ActivityPub.Object do
     from(object in Object,
       where:
         fragment("(?)->>'id'", object.data) in ^ap_ids or
-          fragment("md5(?->>'url')", object.data) in ^url_md5s
+          (fragment("md5(?->>'url')", object.data) in ^url_md5s and url_on_host_of_id(object))
     )
   end
 
@@ -329,7 +347,7 @@ defmodule ActivityPub.Object do
                   inserted_at: inserted_at
                 }
                 |> keep_received(opts)
-                |> do_insert()
+                |> insert_activity(opts)
               else
                 # insert activity (with the object ID as object)
                 %{
@@ -342,7 +360,7 @@ defmodule ActivityPub.Object do
                 }
                 |> keep_received(opts)
                 |> without_held_object(object)
-                |> do_insert()
+                |> insert_activity(opts)
               end
             else
               {:ok, nil}
@@ -409,6 +427,31 @@ defmodule ActivityPub.Object do
         {:error, "Error while trying to save the object for federation"}
     end
   end
+
+  # looked for before inserting, and only on another attempt, so an ordinary delivery costs no extra query
+  defp insert_activity(%{data: %{"id" => id} = data} = attrs, opts) do
+    with true <- opts[:retrying] == true,
+         {:ok, %Object{} = stored} <- get_uncached(ap_id: id),
+         true <- retry_of?(stored, data, opts) do
+      {:ok, stored}
+    else
+      _ -> do_insert(attrs)
+    end
+  end
+
+  @doc """
+  Whether `stored` is what an earlier attempt at the same delivery left: the activity `received`, stored, with nothing made of it by the adapter, which failed (eg. something it had to fetch was down). It then goes to the adapter again, where a duplicate would not. Only on another attempt of the job, which says so with `retrying: true` in `opts`.
+  """
+  def retry_of?(
+        %Object{local: false, pointer_id: nil, data: %{"id" => id, "type" => type} = stored},
+        %{"id" => id, "type" => type} = received,
+        opts
+      ),
+      do:
+        opts[:retrying] == true and
+          actor_id_from_data(stored) == actor_id_from_data(received)
+
+  def retry_of?(_stored, _received, _opts), do: false
 
   # An id on our host is ours to mint (FEP-fe34), so a document from elsewhere naming itself with one is not stored as theirs: as a remote row it would stand in for what we hold under that id. Read on the id as received, since every row has one after `normalize_params/3`. A copy of one of ours, signed by us and relayed back (eg. by a group), is ours and may be stored.
   defp not_our_id_from_elsewhere(%{"id" => id}, false = _local?, opts) when is_binary(id) do
@@ -1089,6 +1132,8 @@ defmodule ActivityPub.Object do
 
   defp maybe_fetch(_, _), do: nil
 
+  # a `Link` stands for what it links to, whatever `id` it has itself
+  def get_ap_id(%{"type" => "Link", "href" => href}) when is_binary(href), do: href
   def get_ap_id(%{"id" => id} = _), do: id
   def get_ap_id(%{data: data}), do: get_ap_id(data)
   def get_ap_id(id) when is_binary(id), do: id
@@ -1101,6 +1146,9 @@ defmodule ActivityPub.Object do
   #   |> Enum.reject(&is_nil/1)
   #   |> Enum.map(&get_ap_id/1)
   # end
+
+  # first, so that an author the `Link` also names doesn't stand for who it links to. Who signed a delivery is compared with what this gives, so a listed actor must not be passed over here and then taken as the actor elsewhere
+  def actor_from_data(%{"type" => "Link", "href" => href}) when is_binary(href), do: href
 
   def actor_from_data(%{"actor" => actor}) when not is_nil(actor) and actor != [],
     do: actor_from_data(actor)
@@ -1173,7 +1221,7 @@ defmodule ActivityPub.Object do
   def normalize_actors(params) do
     # Some implementations include actors as URIs, others inline the entire actor object, this function figures out what the URIs are based on what we have.
     params
-    |> Utils.maybe_put("actor", get_ap_id(params["actor"]))
+    |> Utils.maybe_put("actor", one_actor_id(params["actor"]))
     |> normalise_tos()
 
     # |> Utils.maybe_put("to", get_ap_ids(params["to"]))
@@ -1182,6 +1230,9 @@ defmodule ActivityPub.Object do
     # |> Utils.maybe_put("bcc", get_ap_ids(params["bcc"]))
     # |> Utils.maybe_put("audience", get_ap_ids(params["audience"]))
   end
+
+  defp one_actor_id([_ | _] = actors), do: actor_id_from_data(actors)
+  defp one_actor_id(actor), do: get_ap_id(actor)
 
   def normalise_tos(object) do
     object
@@ -1203,18 +1254,11 @@ defmodule ActivityPub.Object do
   end
 
   defp normalise_addressing_field(map, field, extra \\ []) do
-    addrs = Map.get(map, field)
-
-    cond do
-      is_list(addrs) ->
-        Enum.filter(addrs, &is_binary/1)
-
-      is_binary(addrs) ->
-        [addrs]
-
-      true ->
-        []
-    end
+    map
+    |> Map.get(field)
+    |> List.wrap()
+    |> Enum.map(&get_ap_id/1)
+    |> Enum.filter(&is_binary/1)
     # the short forms of Public become the full URI, where they were
     |> Enum.map(&if(&1 in ["as:Public", "Public"], do: ActivityPub.Config.public_uri(), else: &1))
     |> Kernel.++(extra)

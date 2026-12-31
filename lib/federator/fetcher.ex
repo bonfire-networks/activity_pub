@@ -305,6 +305,10 @@ defmodule ActivityPub.Federator.Fetcher do
            |> debug("fetch_fresh_object_from_id -> stored") do
       {:ok, object}
     else
+      # not a web address (eg. a `did:` or `urn:`), so there is nothing to fetch
+      false ->
+        {:error, :not_found}
+
       true ->
         maybe_get_local(id)
 

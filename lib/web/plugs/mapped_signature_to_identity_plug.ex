@@ -82,21 +82,21 @@ defmodule ActivityPub.Web.Plugs.MappedSignatureToIdentityPlug do
       # remove me once testsuite uses mapped capabilities instead of what we do now
       {:actor, nil} ->
         warn("Failed to map identity from signature (lookup failure)")
-        debug("key_id=#{inspect(key_id)}, actor=#{actor}")
+        debug("key_id=#{inspect(key_id)}, actor=#{inspect(actor)}")
 
         conn
         |> assign(:valid_signature, false)
 
       {:federate, false} ->
         warn("Identity from signature is instance blocked")
-        debug("key_id=#{inspect(key_id)}, actor=#{actor}")
+        debug("key_id=#{inspect(key_id)}, actor=#{inspect(actor)}")
 
         conn
         |> assign(:valid_signature, nil)
 
       other ->
         warn(other, "Failed to verify signature identity (no pattern matched)")
-        debug("key_id=#{inspect(key_id)}, actor=#{actor}")
+        debug("key_id=#{inspect(key_id)}, actor=#{inspect(actor)}")
 
         conn
         |> assign(:valid_signature, false)

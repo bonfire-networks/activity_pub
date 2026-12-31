@@ -387,7 +387,7 @@ defmodule ActivityPub do
   @doc """
   Generates and federates an `Invite` from `actor` to the actors in `to`, for `object` (eg. an `Event`).
 
-  `object` may be an `ActivityPub.Object`, a map with an `"id"`, or an id. It is stored by its id, and goes out as the object we hold (so an `Event` is inside the `Invite`, for an invitee whose server has not seen it yet). `cc` and `bcc` are optional.
+  `object` may be an `ActivityPub.Object`, a map with an `"id"`, or an id. It is stored by its id, and goes out as the object we hold (so an `Event` is inside the `Invite`, for an invitee whose server has not seen it yet). `cc`, `bcc` and `target` are optional: Mobilizon reads who is invited to a group from `target`.
   """
   @spec invite(%{
           :to => [any()],
@@ -407,6 +407,7 @@ defmodule ActivityPub do
                "actor" => actor.data["id"],
                "object" => invited
              }
+             |> Utils.maybe_put("target", params[:target])
              |> Utils.maybe_put("cc", params[:cc])
              |> Utils.maybe_put("bcc", params[:bcc])
              |> then(
@@ -493,7 +494,7 @@ defmodule ActivityPub do
         } = params,
         opts \\ []
       ) do
-    with nil <- Object.get_existing_like(ap_id, object_id),
+    with nil <- existing_like(ap_id, object_id, opts),
          :ok <- not_undone(opts, ap_id),
          # the id of what it is about, not an object the liker embedded
          like_data <-
@@ -517,6 +518,12 @@ defmodule ActivityPub do
       {:error, :already_exists} = already_exists -> already_exists
       error -> error(error)
     end
+  end
+
+  # one that an earlier attempt at this delivery stored, but the adapter failed to handle, goes to the adapter again
+  defp existing_like(actor_id, object_id, opts) do
+    existing = Object.get_existing_like(actor_id, object_id)
+    if Object.retry_of?(existing, opts[:incoming_activity], opts), do: nil, else: existing
   end
 
   @doc """
@@ -1230,8 +1237,9 @@ defmodule ActivityPub do
   end
 
   defp received_already(opts, type) do
-    with %{"id" => id} when is_binary(id) <- opts[:incoming_activity],
-         {:ok, %Object{data: %{"type" => ^type}} = existing} <- Object.get_cached(ap_id: id) do
+    with %{"id" => id} = received when is_binary(id) <- opts[:incoming_activity],
+         {:ok, %Object{data: %{"type" => ^type}} = existing} <- Object.get_cached(ap_id: id),
+         false <- Object.retry_of?(existing, received, opts) do
       existing
     else
       _ -> nil

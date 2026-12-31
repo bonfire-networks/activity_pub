@@ -137,4 +137,67 @@ defmodule ActivityPub.Federator.Transformer.ActorlessObjectTest do
       assert {:ok, _} = ActivityPub.Federator.Transformer.handle_incoming(event_doc())
     end
   end
+
+  describe "a standalone object whose `actor` is not one of its authors" do
+    # nothing in the delivery vouches for it as its author's, so only its origin's copy may be stored
+    setup do
+      host = "https://several-#{System.unique_integer([:positive])}.example"
+      sender = "#{host}/users/sender"
+      author = "#{host}/users/author"
+      actor(ap_id: sender)
+      actor(ap_id: author)
+
+      doc = %{
+        "@context" => "https://www.w3.org/ns/activitystreams",
+        "id" => "#{host}/activities/1",
+        "type" => "Activity",
+        "actor" => sender,
+        "attributedTo" => author,
+        "name" => "as delivered",
+        "to" => ["https://www.w3.org/ns/activitystreams#Public"]
+      }
+
+      %{doc: doc, sender: sender}
+    end
+
+    defp deliver(doc, sender),
+      do:
+        ActivityPub.Federator.Transformer.handle_incoming(doc,
+          from_inbox: true,
+          authenticated: :http_signature,
+          signed_by: sender
+        )
+
+    test "is fetched from its origin, and that copy is stored", %{doc: doc, sender: sender} do
+      %{"id" => id} = doc
+
+      Tesla.Mock.mock_global(fn
+        %{method: :get, url: ^id} ->
+          %Tesla.Env{
+            status: 200,
+            url: id,
+            headers: [{"content-type", "application/activity+json"}],
+            body: Jason.encode!(%{doc | "name" => "at its origin"})
+          }
+
+        %{url: url} ->
+          %Tesla.Env{status: 404, url: url, body: ""}
+      end)
+
+      assert {:ok, %{data: %{"type" => "Activity", "name" => "at its origin"}}} =
+               deliver(doc, sender)
+
+      assert {:ok, %{data: %{"name" => "at its origin"}}} = Object.get_uncached(ap_id: id)
+    end
+
+    test "is not stored when its origin does not serve it", %{doc: doc, sender: sender} do
+      Tesla.Mock.mock_global(fn %{url: url} -> %Tesla.Env{status: 404, url: url, body: ""} end)
+
+      assert {:error, _} = deliver(doc, sender)
+      assert {:error, :not_found} = Object.get_uncached(ap_id: doc["id"])
+
+      assert {:error, :not_found} =
+               Object.get_uncached(ap_id: "#{doc["id"]}#virtual_create_activity")
+    end
+  end
 end

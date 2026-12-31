@@ -1,0 +1,151 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/activitystreams",
+    "https://w3id.org/fep/7bad"
+  ],
+  "id": "https://calendar.example/user/rio/follow/3b69f604-08f5-4273-b6e8-4114bd481896",
+  "type": "Follow",
+  "actor": [
+    {
+      "type": "Organization",
+      "id": "https://relay.example/objects/f61267fb-cfc1-457d-af82-8b4c971d3413",
+      "name": "Mika Dlamini",
+      "preferredUsername": "kai",
+      "inbox": "https://social.example/user/dev/inbox"
+    },
+    {
+      "type": "Link",
+      "href": "https://aggregator.example/actor/01FATXZE1NMS7JB9JREEYPBN2V",
+      "mediaType": "text/plain"
+    }
+  ],
+  "attachment": [
+    "https://gateway.example/follow/kluPPJeSoWAIfjbecFIbU",
+    "https://chat.example/objects/40ef78d1-e18d-4033-b998-19e704e6d33a"
+  ],
+  "attributedTo": {
+    "type": "Application",
+    "id": "https://chat.example/user/nova/actor/6296",
+    "name": "Sam Okafor",
+    "inbox": "https://relay.example/user/quinn/inbox"
+  },
+  "bto": {
+    "type": "Group",
+    "id": "https://aggregator.example/user/rio/actor/4941",
+    "name": "Dev Balogun",
+    "inbox": "https://calendar.example/user/lin/inbox"
+  },
+  "cc": "as:Public",
+  "context": [
+    "https://chat.example/follow/01EYACN88A2ZYGSS391ZHJEKT0",
+    "https://microblog.example/follow/01PYEFS7MW7VRPGGYAJNVHF0P9"
+  ],
+  "duration": "PT5H2M58S",
+  "endTime": "2026-11-15T05:53:33Z",
+  "generator": {
+    "type": "Link",
+    "href": "tag:social.example,2026:follow/18",
+    "mediaType": "text/html",
+    "rel": "preview"
+  },
+  "icon": [
+    "https://gateway.example/media/KvBnCOpo-t8cdEMPaQFRJ.jpg",
+    "https://relay.example/media/3Q_nETw8uFiTIQaqUJQ7q.jpg",
+    "https://social.example/media/N1tKnFwHnUi3K5G43VMMS.jpg",
+    "https://relay.example/media/UV2b9is-7qxb27iu_UzI_.jpg"
+  ],
+  "image": [
+    "https://microblog.example/media/rtqv2POX1ipxxdBZ-cF9G.jpg",
+    "https://chat.example/media/kANyESHmW4opX6rLEo6jV.jpg",
+    "https://calendar.example/media/TrnNjIKhRgDlTCRfySeCa.jpg",
+    "https://microblog.example/media/mdTswUbHDPUM3dgyug85a.jpg"
+  ],
+  "instrument": [
+    "https://photos.example/user/ana/follow/fc8cdf8f-63c4-4b9d-9a99-76f4ef1288f3",
+    {
+      "type": "Article",
+      "id": "tag:aggregator.example,2025:note/8445",
+      "name": "compost"
+    }
+  ],
+  "location": [
+    "https://objectstorage.example/user/rio/place/959bee57-615d-4219-8d99-c39acabea16f",
+    "https://calendar.example/place/18",
+    "https://files.example/place/01Q6XPBMNPRMY923N3CK22Q9SW"
+  ],
+  "origin": [
+    "did:key:zE8UWJxLUdLldllIbBNYI2",
+    {
+      "type": "Link",
+      "href": "tag:chat.example,2024:follow/18",
+      "rel": "alternate"
+    }
+  ],
+  "preview": {
+    "type": "Link",
+    "href": "https://photos.example/follow/Cwofy4OY0TWTv9HFQ1iNE",
+    "mediaType": "text/html",
+    "rel": "canonical"
+  },
+  "published": "2024-06-17T13:23:05Z",
+  "result": [
+    {
+      "type": "Article",
+      "id": "https://aggregator.example/note/qsnAaB8cvYkyNiPEoDnjL",
+      "name": "harvest",
+      "content": "Rainwater barrels line the north fence by the tool shed."
+    },
+    {
+      "type": "Link",
+      "href": "urn:uuid:72a0596b-d172-423e-bff0-3b720fa6d4c4",
+      "mediaType": "application/ld+json",
+      "rel": "webmention"
+    }
+  ],
+  "source": {
+    "content": "The collective votes on new plots every equinox.",
+    "mediaType": "text/html"
+  },
+  "summary": "Compost turning day falls on the first Saturday of May.",
+  "tag": [
+    {
+      "type": "Mention",
+      "href": "https://social.example/actor/6B-GALnAW5-7OdAVbED4Y",
+      "name": "Quinn Okafor",
+      "height": 6562,
+      "hreflang": "mi",
+      "rel": "https://chat.example/mention/_fo7R6V4vR5KNtVo3RWIe"
+    },
+    {
+      "type": "Note",
+      "id": "https://photos.example/user/nova/hashtag/18",
+      "name": "#apiary"
+    }
+  ],
+  "target": [
+    "https://aggregator.example/objects/44676b7b-ff6e-4534-8a0b-84bf5cfc6510",
+    {
+      "type": "Note",
+      "id": "https://calendar.example/note/7G5W63Rl3HEDhl69pUeQF"
+    },
+    {
+      "type": "Link",
+      "href": "https://calendar.example/follow/Pl56m6EuBr9EvMVS4Ri4-",
+      "mediaType": "image/png",
+      "rel": "enclosure"
+    }
+  ],
+  "to": {
+    "type": "Link",
+    "href": "https://chat.example/actor/01N300VBEMMV3FCSBFDG64M6D9",
+    "mediaType": "image/jpeg"
+  },
+  "updated": "2020-11-16T00:18:26Z",
+  "url": [
+    "https://gateway.example/follow/sBml8ECudRxGayxRUed1L",
+    "https://files.example/objects/08005320-ba52-489a-bff9-ea4e68275e48",
+    "urn:uuid:bbbde246-5c1c-4f73-803d-1f347bd7a36c",
+    "https://relay.example/follow/01N1SAPAYN4TTR1AESXPTQADK7"
+  ],
+  "rejectActivity": "https://social.example/reject/WK67KMZOx9aNiX8LJZ5zf"
+}

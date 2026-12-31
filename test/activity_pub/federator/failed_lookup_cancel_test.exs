@@ -65,6 +65,31 @@ defmodule ActivityPub.Federator.FailedLookupCancelTest do
              })
   end
 
+  defp update_of_itself(actor_id) do
+    %{
+      "type" => "Update",
+      "actor" => actor_id,
+      "object" => %{
+        "id" => actor_id,
+        "type" => "Person",
+        "preferredUsername" => "updated",
+        "inbox" => actor_id <> "/inbox"
+      }
+    }
+  end
+
+  test "an Update of an actor we do not hold is cancelled" do
+    assert {:cancel, {:not_found, "the Update " <> _}} =
+             receive_activity(update_of_itself(@gone))
+  end
+
+  test "an Update of an actor we hold, whose server fails to answer, is retried, with the reason the fetch gave" do
+    actor(ap_id: @failing)
+
+    assert {:error, reason} = receive_activity(update_of_itself(@failing))
+    assert {:error, ^reason} = ActivityPub.Federator.Fetcher.fetch_fresh_object_from_id(@failing)
+  end
+
   defp unheld_id, do: "#{ActivityPub.Web.base_url()}/pub/objects/#{Ecto.UUID.generate()}"
 
   test "an Accept of a follow we do not hold is cancelled" do

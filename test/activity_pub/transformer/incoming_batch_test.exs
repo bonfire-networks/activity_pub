@@ -74,6 +74,104 @@ defmodule ActivityPub.Federator.Transformer.IncomingBatchTest do
     refute liked?(c, d), "handled past the cap"
   end
 
+  # each is stored under the batch's id and its own object's
+  defp stored(batch, object_id),
+    do: Object.get_uncached(ap_id: "#{batch["id"]}##{URI.encode_www_form(object_id)}")
+
+  test "a Follow, Block, Invite, Offer or type we don't know, of several objects, is handled for each",
+       %{note_ids: notes} = c do
+    actors = for _ <- 1..2, do: local_actor().data["id"]
+
+    for {type, [one, two]} <- [
+          {"Follow", actors},
+          {"Block", actors},
+          {"Invite", Enum.take(notes, 2)},
+          {"Offer", Enum.take(notes, 2)},
+          {"Read", Enum.take(notes, 2)},
+          {"Zorblify", Enum.take(notes, 2)}
+        ] do
+      batch = %{batch(c, [one, two]) | "type" => type}
+      delivered(batch)
+
+      for id <- [one, two] do
+        assert {:ok, %{data: %{"type" => ^type, "object" => object}}} = stored(batch, id),
+               "no #{type} of #{id}"
+
+        assert Object.get_ap_id(object) == id
+      end
+    end
+  end
+
+  test "an Undo of several likes undoes each", %{note_ids: [a, b, _]} = c do
+    likes = for id <- [a, b], do: batch(c, id)
+    for like <- likes, do: delivered(like)
+    assert liked?(c, a) and liked?(c, b), "control: both are liked"
+
+    delivered(%{batch(c, likes) | "type" => "Undo"})
+
+    refute liked?(c, a)
+    refute liked?(c, b)
+  end
+
+  test "a Follow or Block of a `Link` is of the actor it links to", c do
+    actor_id = local_actor().data["id"]
+
+    for type <- ["Follow", "Block"] do
+      doc = %{batch(c, %{"type" => "Link", "href" => actor_id}) | "type" => type}
+      delivered(doc)
+
+      assert {:ok, %{data: %{"type" => ^type, "object" => object}}} =
+               Object.get_uncached(ap_id: doc["id"]),
+             "no #{type}"
+
+      assert Object.get_ap_id(object) == actor_id
+    end
+  end
+
+  test "a Move with no object or no target is refused, instead of crashing", c do
+    move = %{batch(c, c.liker) | "type" => "Move"}
+
+    assert {:error, _} = delivered(move)
+    assert {:error, _} = move |> Map.delete("object") |> Map.put("target", c.liker) |> delivered()
+  end
+
+  test "a batch that came with no id is handled for each object", %{note_ids: [a, b, _]} = c do
+    delivered(c |> batch([a, b]) |> Map.delete("id"))
+
+    assert liked?(c, a)
+    assert liked?(c, b)
+  end
+
+  describe "an activity with several types" do
+    test "is handled as the first one we support", %{note_ids: [a, b, _]} = c do
+      for {types, note} <- [{["Like", "Activity"], a}, {["Zorblify", "Like", "Dislike"], b}] do
+        assert {:ok, %{data: %{"type" => "Like"}}} =
+                 delivered(%{batch(c, note) | "type" => types})
+
+        assert liked?(c, note)
+      end
+    end
+
+    test "is handled as one we support that is third in the list", %{note_ids: [a, _, _]} = c do
+      delivered(%{batch(c, a) | "type" => ["Zorblify", "Activity", "Like"]})
+
+      assert liked?(c, a)
+    end
+
+    test "is batched too, when it has several objects", %{note_ids: [a, b, _]} = c do
+      delivered(%{batch(c, [a, b]) | "type" => ["Like", "Activity"]})
+
+      assert liked?(c, a)
+      assert liked?(c, b)
+    end
+  end
+
+  test "a Follow, Block, Invite or Offer of nothing is refused, instead of crashing", c do
+    for type <- ["Follow", "Block", "Invite", "Offer"] do
+      assert {:error, _} = delivered(%{batch(c, nil) | "type" => type} |> Map.delete("object"))
+    end
+  end
+
   test "a batch inside a batch goes no deeper than incoming threads may",
        %{note_ids: [a, b, d]} = c do
     put_instance_config(:federation_incoming_max_recursion, 0)

@@ -1,0 +1,182 @@
+{
+  "@context": "https://www.w3.org/ns/activitystreams",
+  "id": "https://aggregator.example/user/nova/ignore/6df60c3f-9c0f-4295-ade0-948fc6751d6e",
+  "type": "Ignore",
+  "actor": {
+    "type": "Organization",
+    "id": "urn:uuid:26219101-fa6a-4002-8a02-295a599ced96",
+    "name": "Kai Mbeki",
+    "preferredUsername": "kai",
+    "inbox": "https://photos.example/user/quinn/inbox"
+  },
+  "altitude": -39.475,
+  "attachment": {
+    "type": "Note",
+    "id": "https://calendar.example/note/6YAHrVfmIqpnyiD7PZloA",
+    "name": "harvest"
+  },
+  "audience": {
+    "type": "Application",
+    "id": "tag:social.example,2025:actor/6971",
+    "name": "Ana Okafor",
+    "inbox": "https://aggregator.example/user/lin/inbox"
+  },
+  "bcc": [
+    {
+      "type": "Link",
+      "href": "https://gateway.example/actor/n4vIXwFeQg_EzJ0cm0OlU",
+      "mediaType": "text/plain"
+    },
+    {
+      "type": "Link",
+      "href": "https://calendar.example/objects/06ff62eb-4b84-47a1-9fce-47986649a708",
+      "rel": "webmention"
+    },
+    {
+      "type": "Link",
+      "href": "https://files.example/actor/DYk-B9Wl2imL2S3RJfOx_",
+      "rel": "preview"
+    }
+  ],
+  "bto": "as:Public",
+  "cc": [
+    "urn:uuid:a4731cd3-99a6-401b-9bd1-5fc2d907c5e9",
+    {
+      "type": "Organization",
+      "id": "https://calendar.example/actor/6185",
+      "name": "Xu Mbeki"
+    }
+  ],
+  "content": "<p>The collective votes on new plots <em>every equinox</em>.</p>",
+  "context": [
+    {
+      "type": "Article",
+      "id": "tag:chat.example,2026:note/4080"
+    },
+    {
+      "type": "Link",
+      "href": "tag:photos.example,2026:ignore/72",
+      "mediaType": "image/png"
+    }
+  ],
+  "endTime": "2020-01-06T10:40:18Z",
+  "generator": [
+    "https://gateway.example/ignore/bvCXSPEUSrvqLDN7DIDlr",
+    "https://aggregator.example/ignore/pQa9r_h9sOQ2cQjO_1XYs"
+  ],
+  "icon": [
+    "https://relay.example/media/K3TqKjyrRXwv-Lwhw-__s.jpg",
+    {
+      "type": "Link",
+      "href": "https://objectstorage.example/media/Vk2nnlOOfmOQbkLkfoM6U.jpg"
+    }
+  ],
+  "image": [
+    "https://gateway.example/media/HXxzuEQw0Kh0v8SJavSsf.jpg",
+    {
+      "type": "Link",
+      "href": "https://photos.example/media/nLkClBWHnXoneHgdYYOub.jpg"
+    }
+  ],
+  "location": [
+    "urn:uuid:51bdc874-c92a-4cad-9048-14f3077c5eae",
+    {
+      "type": "Place",
+      "name": "Sam's greenhouse",
+      "latitude": -17.7478,
+      "longitude": -97.5371
+    }
+  ],
+  "mediaType": "image/jpeg",
+  "name": "<p>The collective votes on new plots <em>every equinox</em>.</p>",
+  "object": [
+    {
+      "type": "Link",
+      "href": "https://social.example/user/nova/ignore/fc3cd68c-399b-4488-a9f8-0b6ca06e4112",
+      "mediaType": "audio/mpeg"
+    },
+    {
+      "type": "Link",
+      "href": "https://files.example/user/nova/ignore/4d56bba1-d28d-40f2-b19b-ba6460be5969",
+      "mediaType": "image/png",
+      "rel": "webmention"
+    },
+    {
+      "type": "Link",
+      "href": "https://files.example/user/quinn/ignore/72"
+    },
+    {
+      "type": "Link",
+      "href": "https://social.example/user/rio/ignore/72",
+      "rel": "preview"
+    }
+  ],
+  "origin": [
+    {
+      "type": "Article",
+      "id": "https://photos.example/note/bCWapPTgwR6hWhHLrV-_d"
+    },
+    {
+      "type": "Article",
+      "id": "https://aggregator.example/objects/94842917-0759-4851-a821-f84076883e52",
+      "name": "perennials",
+      "content": "The collective votes on new plots every equinox."
+    },
+    {
+      "type": "Note",
+      "id": "https://calendar.example/note/rrf2nmBmqgnnTyhqa9yhB"
+    },
+    {
+      "type": "Note",
+      "id": "did:key:zd5J4zAWIsvJmkDvXILdhP",
+      "name": "compost"
+    }
+  ],
+  "preview": "https://calendar.example/ignore/01HCD3PX7G9XWBHSKT4S2S0FQG",
+  "published": "2026-01-08T13:41:58Z",
+  "replies": {
+    "type": "Collection",
+    "id": "https://social.example/user/quinn/collection/6f449728-d90d-4e96-a705-81834ff31f15"
+  },
+  "startTime": "2026-12-25T11:55:47Z",
+  "tag": [
+    {
+      "type": "Note",
+      "id": "did:web:relay.example:users:xu",
+      "name": "#gardening"
+    },
+    {
+      "type": "Link",
+      "href": "https://objectstorage.example/hashtag/keTcXJRSYgR8CU19mXxBn",
+      "rel": "enclosure"
+    }
+  ],
+  "target": {
+    "type": "Link",
+    "href": "https://photos.example/ignore/72",
+    "mediaType": "image/jpeg",
+    "rel": "preview"
+  },
+  "to": [
+    "https://files.example/user/dev/actor/5995",
+    {
+      "type": "Organization",
+      "id": "https://relay.example/actor/4846",
+      "name": "Kai Mbeki",
+      "inbox": "https://aggregator.example/user/rio/inbox"
+    },
+    {
+      "type": "Link",
+      "href": "https://calendar.example/objects/51439af4-0a2d-4181-be75-6a1e257e0adb",
+      "mediaType": "image/png",
+      "rel": "enclosure"
+    }
+  ],
+  "updated": "2021-10-12T08:20:32Z",
+  "url": {
+    "type": "Link",
+    "href": "tag:microblog.example,2026:ignore/72",
+    "mediaType": "audio/mpeg",
+    "rel": "https://relay.example/link/72"
+  }
+}

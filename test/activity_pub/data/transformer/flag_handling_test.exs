@@ -113,6 +113,25 @@ defmodule ActivityPub.Federator.TransformerFlagTest do
     # assert flagged_activity.data["cc"] == [actor.data["id"]]
   end
 
+  test "it accepts a Flag whose actor and object are given as a `Link` and an embedded copy" do
+    actor_id = local_actor().data["id"]
+    object_id = Object.normalize(local_note_activity()).data["id"]
+    remote_id = insert(:actor).data["id"]
+
+    message = %{
+      "id" => remote_id <> "/flag/links",
+      "actor" => remote_id,
+      "type" => "Flag",
+      "object" => [
+        %{"type" => "Link", "href" => actor_id},
+        %{"type" => "Note", "id" => object_id}
+      ]
+    }
+
+    assert {:ok, flag} = Transformer.handle_incoming(message)
+    assert flag.data["object"] == [actor_id, object_id]
+  end
+
   test "accepts Flag activities for a known objects, even when an unknown one was included" do
     actor = insert(:actor)
     other_actor = insert(:actor)

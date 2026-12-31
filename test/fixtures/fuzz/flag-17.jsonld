@@ -1,0 +1,161 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/activitystreams",
+    "https://w3id.org/fep/7bad"
+  ],
+  "id": "https://photos.example/flag/XvsuWRX1KjIYCd4Xe2X7v",
+  "type": "Flag",
+  "actor": [
+    "https://gateway.example/user/ana/actor/592df975-2626-40c8-a2fe-d8ba4f93322e",
+    {
+      "type": "Link",
+      "href": "https://aggregator.example/user/mika/actor/3806",
+      "mediaType": "application/ld+json"
+    }
+  ],
+  "altitude": 2.6223,
+  "attachment": {
+    "type": "Link",
+    "href": "https://microblog.example/flag/01HNHNN6ZFPS07V4R251RVBPST",
+    "mediaType": "text/plain"
+  },
+  "attributedTo": "https://social.example/actor/5505",
+  "content": "Compost turning day falls on the first Saturday of May.",
+  "context": {
+    "type": "Link",
+    "href": "tag:objectstorage.example,2026:flag/17",
+    "mediaType": "text/plain"
+  },
+  "duration": "PT10H10M46S",
+  "endTime": "2026-05-26T18:48:41Z",
+  "icon": {
+    "type": "Link",
+    "href": "https://files.example/media/-fsOVgGDzWYK6rtS2nk5J.jpg"
+  },
+  "instrument": [
+    {
+      "type": "Link",
+      "href": "https://photos.example/objects/ac58d241-69f6-4d0f-a612-6cf76039f877",
+      "mediaType": "image/jpeg",
+      "rel": "alternate"
+    },
+    {
+      "type": "Link",
+      "href": "did:web:photos.example:users:kai",
+      "mediaType": "video/mp4",
+      "rel": "canonical"
+    },
+    {
+      "type": "Link",
+      "href": "https://social.example/user/lin/flag/17",
+      "rel": "canonical"
+    }
+  ],
+  "name": "A rooftop garden feeds the office through the winter.",
+  "object": [
+    "https://microblog.example/flag/01MBPY1DMRT03WH59S7EMFJD7F",
+    {
+      "type": "Document",
+      "id": "https://objectstorage.example/note/01PFCHVXYSGJ0P6ERD4SD7GAM4"
+    }
+  ],
+  "origin": [
+    "did:key:z35iWKmHO1gu3M9V9w85Tc",
+    {
+      "type": "Article",
+      "id": "urn:uuid:c4c49ac4-b9fa-4ac0-b045-24968c843629"
+    }
+  ],
+  "preview": {
+    "type": "Note",
+    "id": "https://files.example/note/PPYQVArHPVhDaIDXkhtYs",
+    "name": "gardening"
+  },
+  "published": "2026-07-24T07:41:35Z",
+  "replies": {
+    "type": "Collection",
+    "id": "https://chat.example/user/nova/collection/8897c381-df9b-470c-ba52-c30f188dbff6"
+  },
+  "source": {
+    "content": "Compost turning day falls on the first Saturday of May.",
+    "mediaType": "text/html"
+  },
+  "startTime": "2019-11-10T12:51:38Z",
+  "tag": [
+    {
+      "type": "Mention",
+      "href": "https://calendar.example/user/mika/actor/2189",
+      "name": "Nova Mbeki",
+      "attributedTo": {
+        "type": "Group",
+        "id": "https://photos.example/user/rio/actor/8547",
+        "name": "Kai Okafor",
+        "inbox": "https://microblog.example/user/sam/inbox"
+      },
+      "hreflang": "en",
+      "preview": "https://calendar.example/objects/2e2ffd5d-5e88-4e3a-bd7e-37f9a7e1dcf8"
+    },
+    {
+      "type": "Mention",
+      "href": "https://chat.example/objects/c6339da9-9025-4404-a264-3f7a3b0b5c73",
+      "name": "Mika Balogun",
+      "attributedTo": {
+        "type": "Link",
+        "href": "https://chat.example/objects/694b2dc1-0a21-43c7-9cbd-ad58f4485afc",
+        "mediaType": "video/mp4"
+      },
+      "height": 7621,
+      "hreflang": "de",
+      "mediaType": "audio/mpeg",
+      "width": 2644
+    },
+    {
+      "type": "Mention",
+      "href": "urn:uuid:60da7728-c03d-48c2-93db-3820d563e1b3",
+      "name": "Xu Dlamini",
+      "hreflang": "mi",
+      "mediaType": "text/plain"
+    }
+  ],
+  "target": [
+    {
+      "type": "Note",
+      "id": "https://objectstorage.example/user/rio/note/261",
+      "name": "compost"
+    },
+    {
+      "type": "Link",
+      "href": "https://photos.example/objects/196a6a7e-fc0c-4d60-998e-f57e23aaf7ee",
+      "rel": "enclosure"
+    }
+  ],
+  "to": {
+    "type": "Group",
+    "id": "urn:uuid:cc5ea46a-9dae-4b73-8982-092cfd649ea2",
+    "name": "Lin Okonkwo",
+    "preferredUsername": "rio",
+    "inbox": "https://calendar.example/user/sam/inbox"
+  },
+  "updated": "2022-02-03T13:17:10Z",
+  "url": {
+    "type": "Link",
+    "href": "https://social.example/flag/nsxJ3C8m8sY8r9i453far",
+    "attributedTo": [
+      {
+        "type": "Link",
+        "href": "tag:microblog.example,2026:actor/4792",
+        "mediaType": "application/ld+json"
+      },
+      {
+        "type": "Link",
+        "href": "https://objectstorage.example/user/kai/actor/5b8dacf7-5739-468c-a0fd-bd8bc6ad5dd3",
+        "mediaType": "audio/mpeg",
+        "rel": "webmention"
+      }
+    ],
+    "height": 6424,
+    "hreflang": "ga",
+    "width": 2713
+  },
+  "undoActivity": "https://social.example/undo/FjO8vXj2okSDLOwurIt3e"
+}

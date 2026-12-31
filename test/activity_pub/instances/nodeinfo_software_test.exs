@@ -140,6 +140,64 @@ defmodule ActivityPub.Instances.NodeinfoSoftwareTest do
     refute_received {:requested, _}, "a server without nodeinfo shouldn't be asked on every post"
   end
 
+  describe "version_supported?/2" do
+    for {version, minimum, supported?} <- [
+          {"1.2.0", "1.2.0", true},
+          {"1.10.0", "1.2.0", true},
+          {"1.1.2", "1.2.0", false},
+          # a pre-release comes before its release
+          {"1.2.0-rc.1", "1.2.0", false},
+          {"1.2.1-beta.1", "1.2.0", true},
+          {"1.2.0-beta.7", "1.2.0-rc.2", false},
+          {"1.2.0-rc.1", "1.2.0-rc.2", false},
+          {"1.2.0-rc.2", "1.2.0-rc.2", true},
+          {"1.2.0-rc.10", "1.2.0-rc.2", true},
+          {"1.2.0", "1.2.0-rc.2", true},
+          # build details, as Mastodon's forks add, don't count
+          {"4.5.0+glitch", "4.5.0", true},
+          # fewer or more numbers than semver has
+          {"26.12", "26.11.0", true},
+          {"26.03", "26.11.0", false},
+          {"1.2.0.4", "1.2.0", true},
+          {"1.2.0.4", "1.2.0.5", false},
+          {"26.12", "26.12.0", true},
+          # other ways to write a version, or a pre-release
+          {"v1.2.3", "1.2.0", true},
+          {"v1.1.9", "1.2.0", false},
+          {"4.3.0beta1", "4.3.0", false},
+          {"4.3.0beta1", "4.2.0", true},
+          {"1.2.0_rc1", "1.2.0", false},
+          {"1.2.0-rc.01", "1.2.0-rc.2", false},
+          {"1.2.0-rc.03", "1.2.0-rc.2", true},
+          {"26.12-dev", "26.12", false},
+          # a number or name after the version that says nothing of a pre-release
+          {"2024.12-1571", "2024.12", true},
+          {"Giant Rhubarb 2024.12", "2024.11", true},
+          {"Giant Rhubarb 2024.12", "2025.1", false},
+          {nil, "1.2.0", false},
+          {"", "1.2.0", false},
+          {"develop", "1.2.0", false},
+          # a commit
+          {"3f2a1bc", "1.2.0", false},
+          {"unknown", "1.2.0", false},
+          {"unknown", :any, true},
+          {nil, :any, true}
+        ] do
+      test "#{inspect(version)} is #{if !supported?, do: "not "}enough for #{inspect(minimum)}" do
+        assert Instances.version_supported?(
+                 %{name: "bonfire", version: unquote(version)},
+                 %{"bonfire" => unquote(minimum)}
+               ) == unquote(supported?)
+      end
+    end
+
+    test "software that isn't listed, or that we can't tell, is not supported" do
+      refute Instances.version_supported?(%{name: "other", version: "9.0.0"}, %{"bonfire" => :any})
+
+      refute Instances.version_supported?(nil, %{"bonfire" => :any})
+    end
+  end
+
   test "the signature format is still learned from the same document" do
     host = unique_host("nodeinfo-signature")
 

@@ -79,11 +79,11 @@ defmodule ActivityPub.Web.RedirectController do
     local_hostname = ActivityPub.Federator.WebFinger.local_hostname()
     local_host = local_hostname |> String.split(":") |> List.first()
 
-    me_domain =
+    {me_username, me_domain} =
       case String.split(me || "", "@") do
-        [_, domain] -> domain
-        ["", _, domain] -> domain
-        _ -> nil
+        [username, domain] -> {username, domain}
+        ["", username, domain] -> {username, domain}
+        _ -> {nil, nil}
       end
 
     cond do
@@ -105,7 +105,14 @@ defmodule ActivityPub.Web.RedirectController do
         login_path = ActivityPub.Config.get([:instance, :local_login_redirect_uri], "/login?go=")
         go = if is_binary(object), do: "#{URI.encode_www_form(object)}", else: ""
 
-        conn |> redirect(to: "#{login_path}#{go}") |> halt()
+        # so the login form can fill in what they already typed, if the app says which parameter it reads that from
+        username =
+          case ActivityPub.Config.get([:instance, :local_login_username_param]) do
+            nil -> ""
+            param -> "&" <> URI.encode_query(%{param => me_username})
+          end
+
+        conn |> redirect(to: "#{login_path}#{go}#{username}") |> halt()
 
       # else
       true ->

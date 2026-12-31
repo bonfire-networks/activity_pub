@@ -126,7 +126,7 @@ defmodule ActivityPub.Web.IncomingActivityPubController do
       )
       |> debug("handling enqueued or processed")
 
-      Instances.handle_successful_contact(params["actor"])
+      Instances.handle_successful_contact(ActivityPub.Object.get_ap_id(params["actor"]))
 
       conn
       |> Utils.maybe_advertise_accept_signature()

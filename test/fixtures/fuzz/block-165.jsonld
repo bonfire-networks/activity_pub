@@ -1,0 +1,138 @@
+{
+  "@context": "https://www.w3.org/ns/activitystreams",
+  "id": "tag:relay.example,2025:block/165",
+  "type": "Block",
+  "actor": "https://chat.example/user/ana/actor/5780",
+  "altitude": 11.7993,
+  "attachment": [
+    {
+      "type": "Note",
+      "id": "https://files.example/user/kai/note/f253edad-bd21-4d0c-9226-43bb2fc1df65"
+    },
+    {
+      "type": "Page",
+      "id": "https://objectstorage.example/user/sam/note/431e4e59-38dd-4ae4-9990-e3c47dfbaedf",
+      "content": "Rainwater barrels line the north fence by the tool shed."
+    },
+    {
+      "type": "Note",
+      "id": "did:web:files.example:users:kai",
+      "name": "compost"
+    }
+  ],
+  "audience": {
+    "type": "Link",
+    "href": "https://files.example/user/sam/actor/0f9ef029-1761-4b83-8711-12f6ca9d15bc",
+    "mediaType": "image/png",
+    "rel": "preview"
+  },
+  "bcc": [
+    "did:web:photos.example:users:ana",
+    {
+      "type": "Link",
+      "href": "https://gateway.example/user/ana/actor/1331",
+      "mediaType": "text/plain"
+    }
+  ],
+  "bto": "urn:uuid:74216bb7-10a5-4975-ad9e-55e900644e5e",
+  "cc": [
+    "https://objectstorage.example/actor/01KD7KPYY9J2CHMW899AB7J2H9",
+    "did:key:zIu1Ana3ajb7dIpMWgmB17"
+  ],
+  "contentMap": {
+    "de": "Rainwater barrels line the north fence by the tool shed. (de)",
+    "en": "Rainwater barrels line the north fence by the tool shed. (en)"
+  },
+  "context": {
+    "type": "Link",
+    "href": "https://chat.example/user/rio/block/f10b1e05-0047-4d2e-b4ab-c2399a309b7c",
+    "mediaType": "text/html",
+    "rel": "preview"
+  },
+  "duration": "PT2H33M33S",
+  "endTime": "2022-09-22T12:40:21Z",
+  "generator": "https://gateway.example/user/sam/block/165",
+  "image": [
+    "https://chat.example/media/Oe4Fb8-R99B9hPbVosVUi.jpg",
+    {
+      "type": "Image",
+      "url": "https://social.example/media/9t4u79cEIS1k3j3ST2XKv.jpg",
+      "mediaType": "image/jpeg"
+    }
+  ],
+  "inReplyTo": {
+    "type": "Article",
+    "id": "did:plc:cbsur1gYStQNbCkWb87IV",
+    "name": "apiary",
+    "content": "Compost turning day falls on the first Saturday of May."
+  },
+  "instrument": [
+    {
+      "type": "Document",
+      "id": "https://calendar.example/user/nova/note/7502",
+      "content": "Compost turning day falls on the first Saturday of May."
+    },
+    {
+      "type": "Page",
+      "id": "did:plc:rzfk3VtdEBWnVMXO98HZ9",
+      "name": "compost"
+    },
+    {
+      "type": "Document",
+      "id": "https://files.example/note/ia3rYrh-OVjPvYbaepB7V"
+    }
+  ],
+  "location": [
+    "did:plc:C6zMMYtjnlhu8kwUE9E5Y",
+    {
+      "type": "Place",
+      "name": "Ana's greenhouse",
+      "radius": 145.93,
+      "units": "feet"
+    },
+    {
+      "type": "Link",
+      "href": "did:web:aggregator.example:users:xu",
+      "mediaType": "text/plain"
+    }
+  ],
+  "mediaType": "video/mp4",
+  "nameMap": {
+    "fr": "Compost turning day falls on the first Saturday of May. (fr)",
+    "de": "Compost turning day falls on the first Saturday of May. (de)"
+  },
+  "object": [
+    "https://relay.example/block/01P3YCE89A15JRYH16EH686Y2A",
+    {
+      "type": "Page",
+      "id": "urn:uuid:7697a7b6-378c-4b06-ba5a-38437e89e994"
+    },
+    {
+      "type": "Link",
+      "href": "did:web:relay.example:users:quinn",
+      "mediaType": "audio/mpeg",
+      "rel": "alternate"
+    }
+  ],
+  "published": "2023-10-10T05:23:17Z",
+  "replies": "https://gateway.example/collection/01GXJ88009GK0VGP1HBCSG17AA",
+  "source": {
+    "content": "<p>The collective votes on new plots <em>every equinox</em>.</p>",
+    "mediaType": "text/markdown"
+  },
+  "startTime": "2024-09-14T18:12:15Z",
+  "tag": [
+    {
+      "type": "Mention",
+      "href": "https://objectstorage.example/actor/8032",
+      "name": "Sam Okonkwo",
+      "width": 8597
+    },
+    {
+      "type": "Note",
+      "id": "tag:chat.example,2024:hashtag/165",
+      "name": "#apiary"
+    }
+  ],
+  "updated": "2023-10-04T13:48:00Z"
+}

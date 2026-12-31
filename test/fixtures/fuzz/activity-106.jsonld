@@ -1,0 +1,199 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/activitystreams",
+    "https://w3id.org/fep/7bad"
+  ],
+  "id": "https://social.example/activity/4XODu8-PgK32CVAb489ZG",
+  "type": "Activity",
+  "attachment": [
+    "https://microblog.example/objects/717adba1-327b-4f9d-9879-6334435fcf93",
+    {
+      "type": "Link",
+      "href": "tag:photos.example,2024:activity/106",
+      "mediaType": "image/jpeg"
+    }
+  ],
+  "attributedTo": [
+    {
+      "type": "Link",
+      "href": "https://calendar.example/objects/a54c7ad9-631b-48af-a79e-52098944e46c",
+      "rel": "preview"
+    },
+    {
+      "type": "Link",
+      "href": "https://relay.example/objects/556a38dc-f787-4ed9-84f1-d36c0288bd20",
+      "mediaType": "image/png"
+    },
+    {
+      "type": "Link",
+      "href": "https://chat.example/actor/F6mZUxiQouf22j3k4HBiW",
+      "mediaType": "video/mp4"
+    },
+    {
+      "type": "Link",
+      "href": "https://files.example/user/xu/actor/3783f555-3bfe-459b-b468-feeacf8fbdbf",
+      "rel": "alternate"
+    }
+  ],
+  "audience": [
+    {
+      "type": "Application",
+      "id": "tag:social.example,2026:actor/6354",
+      "name": "Xu Okonkwo",
+      "inbox": "https://aggregator.example/user/quinn/inbox"
+    },
+    {
+      "type": "Link",
+      "href": "https://gateway.example/actor/01NSHWE6R38RBBEY1AJ5EDD1N6",
+      "rel": "alternate"
+    }
+  ],
+  "bcc": [
+    "urn:uuid:a1e604d7-0de5-466b-a3d7-99324f62400a",
+    {
+      "type": "Link",
+      "href": "urn:uuid:99d1e6f0-5058-4941-88bb-9e679978b8a5",
+      "mediaType": "text/html"
+    }
+  ],
+  "bto": [
+    "https://calendar.example/actor/01KWHAVZB3XEH4C9QTXYBRH6RD",
+    "https://gateway.example/objects/e3474378-ea2e-479c-ba9f-d0b0d77ce8a2",
+    "https://aggregator.example/objects/9dc61aaa-afcc-48d8-99e0-ec5f9af2dc71",
+    "https://social.example/actor/7911"
+  ],
+  "cc": [
+    {
+      "type": "Organization",
+      "id": "tag:gateway.example,2024:actor/4274",
+      "name": "Nova Mbeki",
+      "preferredUsername": "lin"
+    },
+    {
+      "type": "Link",
+      "href": "https://gateway.example/objects/33ae404e-1124-4b9f-b1ad-33d6e904e377",
+      "mediaType": "video/mp4"
+    }
+  ],
+  "contentMap": {
+    "mi": "Rainwater barrels line the north fence by the tool shed. (mi)",
+    "ga": "Rainwater barrels line the north fence by the tool shed. (ga)"
+  },
+  "context": {
+    "type": "Link",
+    "href": "did:web:chat.example:users:xu",
+    "mediaType": "audio/mpeg"
+  },
+  "duration": "PT11H50M21S",
+  "endTime": "2026-04-24T10:33:17Z",
+  "generator": [
+    "https://social.example/user/dev/activity/4593b710-331c-48ba-9f92-77488e933120",
+    {
+      "type": "Note",
+      "id": "https://gateway.example/note/01HMP120NJMT76Y96CBFKF1JNP"
+    },
+    {
+      "type": "Link",
+      "href": "https://social.example/activity/HRqbsdy1dFue4h0LhniNr"
+    }
+  ],
+  "icon": [
+    {
+      "type": "Image",
+      "url": "https://relay.example/media/5-6dCgFy7fa-s-5MuahZh.jpg",
+      "mediaType": "image/png"
+    },
+    {
+      "type": "Link",
+      "href": "https://social.example/media/dFyMdVvqvhr0Cu2hnG-Uv.jpg"
+    }
+  ],
+  "image": {
+    "type": "Link",
+    "href": "https://microblog.example/media/W_ry05ILVJrGjx3ETjlCa.jpg"
+  },
+  "instrument": {
+    "type": "Link",
+    "href": "https://relay.example/activity/106",
+    "mediaType": "image/png"
+  },
+  "mediaType": "text/html",
+  "object": [
+    {
+      "type": "Article",
+      "id": "https://photos.example/note/8969",
+      "name": "seedlings",
+      "content": "Seedlings harden off in the cold frame until June."
+    },
+    {
+      "type": "Link",
+      "href": "https://chat.example/objects/eb5e99e9-08b6-49a2-b162-d5c35de858ae",
+      "mediaType": "application/ld+json"
+    }
+  ],
+  "origin": [
+    {
+      "type": "Page",
+      "id": "tag:microblog.example,2025:note/7726",
+      "name": "apiary",
+      "content": "Seedlings harden off in the cold frame until June."
+    },
+    {
+      "type": "Link",
+      "href": "https://microblog.example/user/xu/activity/34f89dc6-8042-405a-aa2a-6748532473c3",
+      "mediaType": "image/jpeg"
+    }
+  ],
+  "preview": [
+    "https://gateway.example/user/dev/activity/106",
+    {
+      "type": "Link",
+      "href": "https://aggregator.example/activity/s6gZGwB54t6L_VOi2i108",
+      "mediaType": "audio/mpeg"
+    }
+  ],
+  "result": [
+    {
+      "type": "Link",
+      "href": "tag:objectstorage.example,2024:activity/106",
+      "mediaType": "audio/mpeg"
+    },
+    {
+      "type": "Link",
+      "href": "https://relay.example/activity/01NXQS3BD5M76Z8CFR4Q5AWV6H"
+    }
+  ],
+  "source": {
+    "content": "Rainwater barrels line the north fence by the tool shed.",
+    "mediaType": "text/bbcode"
+  },
+  "startTime": "2023-09-28T18:13:30Z",
+  "summary": "<p>Rainwater barrels line the <strong>north fence</strong>.</p>",
+  "tag": [
+    {
+      "type": "Note",
+      "id": "did:web:social.example:users:kai",
+      "name": "#perennials"
+    },
+    {
+      "type": "Link",
+      "href": "did:plc:a3TynZaNR11UgLozs2UQ5",
+      "mediaType": "video/mp4",
+      "rel": "enclosure"
+    }
+  ],
+  "target": [
+    {
+      "type": "Note",
+      "id": "urn:uuid:fccbbdda-bbb8-49d6-acc2-2940de449e0d"
+    },
+    {
+      "type": "Link",
+      "href": "https://relay.example/activity/0pWYm5WMXoFK6UWebe9QX",
+      "mediaType": "text/plain",
+      "rel": "webmention"
+    }
+  ],
+  "url": "https://chat.example/activity/106",
+  "undoActivity": "https://calendar.example/undo/0MBNzdtdNwDcdyxBS_aSW"
+}

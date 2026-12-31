@@ -1,5 +1,6 @@
 defmodule ActivityPub.Safety.SignatureTest do
-  use ActivityPub.Web.ConnCase, async: true
+  # not async: `with_mock` replaces a module for every test running at the time (eg. `NaiveDateTime`, left with only `utc_now`)
+  use ActivityPub.Web.ConnCase, async: false
 
   import ActivityPub.Factory
   import ExUnit.CaptureLog

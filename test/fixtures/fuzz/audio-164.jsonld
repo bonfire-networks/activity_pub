@@ -1,0 +1,137 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/activitystreams",
+    "https://purl.archive.org/miscellany"
+  ],
+  "id": "https://aggregator.example/audio/01ET85XJH6X3NVB5Z0Y938126N",
+  "type": "Audio",
+  "attachment": [
+    "did:plc:bfxaQYfcaLhgBKOkPhIDO",
+    "tag:microblog.example,2026:audio/164",
+    "https://calendar.example/audio/164"
+  ],
+  "attributedTo": [
+    "https://calendar.example/user/lin/actor/4849f973-96e5-43d3-b9e2-5890afb25cfa",
+    {
+      "type": "Application",
+      "id": "https://gateway.example/user/mika/actor/9834",
+      "name": "Ana Okafor",
+      "inbox": "https://microblog.example/user/dev/inbox"
+    }
+  ],
+  "bcc": [
+    "https://photos.example/objects/272a911c-f482-4365-b86c-56b6f93a6da1",
+    {
+      "type": "Person",
+      "id": "tag:relay.example,2024:actor/6123",
+      "name": "Dev Dlamini"
+    }
+  ],
+  "cc": {
+    "type": "Link",
+    "href": "https://calendar.example/actor/01N6FQA3F0XDYRWBJSMKVAF7WK"
+  },
+  "content": "<p>A rooftop garden feeds the office through the winter.</p>",
+  "context": {
+    "type": "Article",
+    "id": "https://social.example/user/nova/note/b1c7e94b-ec8c-46f4-b899-00f55ea345b6",
+    "content": "Compost turning day falls on the first Saturday of May."
+  },
+  "duration": "PT1H25M35S",
+  "endTime": "2019-10-24T18:54:07Z",
+  "generator": [
+    "urn:uuid:88530a24-2e6a-4214-975c-74626ec338f1",
+    {
+      "type": "Page",
+      "id": "https://files.example/note/aHdQNdHqPEWUtFqMyAP0m",
+      "name": "polytunnel"
+    },
+    {
+      "type": "Link",
+      "href": "https://calendar.example/user/sam/audio/164",
+      "rel": "canonical"
+    }
+  ],
+  "icon": {
+    "type": "Link",
+    "href": "https://social.example/media/zSGaq1Z41UHRuXpZiBfew.jpg"
+  },
+  "image": [
+    {
+      "type": "Link",
+      "href": "https://chat.example/media/kwz_-bmJF2eolfdaA_HCD.jpg"
+    },
+    {
+      "type": "Link",
+      "href": "https://photos.example/media/yMhg_kyFGMbcRYb5CH4Ep.jpg"
+    },
+    {
+      "type": "Link",
+      "href": "https://objectstorage.example/media/cxNA7zYQJhb7zNvB2ivc7.jpg"
+    },
+    {
+      "type": "Link",
+      "href": "https://objectstorage.example/media/v6oZXqVqXqtuOyCay60K6.jpg"
+    }
+  ],
+  "inReplyTo": "https://objectstorage.example/objects/bf6ff8c5-08a4-48cc-af9d-27dedf567f1b",
+  "location": [
+    {
+      "type": "Place",
+      "name": "Sam's greenhouse",
+      "latitude": -32.6152,
+      "longitude": 124.145
+    },
+    {
+      "type": "Link",
+      "href": "https://microblog.example/objects/a0e6738c-6326-4845-a0ba-881c30132ba3",
+      "mediaType": "text/plain",
+      "rel": "canonical"
+    }
+  ],
+  "mediaType": "text/html",
+  "name": "<p>The collective votes on new plots <em>every equinox</em>.</p>",
+  "published": "2025-02-02T23:45:13Z",
+  "replies": {
+    "type": "Collection",
+    "id": "https://objectstorage.example/objects/96fc164c-2e6d-4037-93c7-c7c365e1b073"
+  },
+  "source": {
+    "content": "<p>A rooftop garden feeds the office through the winter.</p>",
+    "mediaType": "text/html"
+  },
+  "startTime": "2025-08-17T12:41:09Z",
+  "summaryMap": {
+    "fr": "A rooftop garden feeds the office through the winter. (fr)",
+    "en": "A rooftop garden feeds the office through the winter. (en)"
+  },
+  "tag": [
+    {
+      "type": "Mention",
+      "href": "https://calendar.example/user/xu/actor/a339b7ad-a49f-4b5b-8dce-17923aabf53e",
+      "name": "Quinn Okonkwo",
+      "attributedTo": "tag:microblog.example,2025:actor/6222",
+      "height": 7301,
+      "rel": "https://microblog.example/mention/trkspwLHy84aD2DjCCoS_"
+    },
+    {
+      "type": "Mention",
+      "href": "https://relay.example/objects/b34b4585-f505-4b56-b4d9-ca107d84d9b3",
+      "name": "Xu Balogun",
+      "attributedTo": {
+        "type": "Group",
+        "id": "https://files.example/user/xu/actor/7125",
+        "name": "Xu Dlamini",
+        "preferredUsername": "quinn"
+      },
+      "rel": "https://calendar.example/mention/01K51VSFJ1VM5ZXT25BA1HTSMH",
+      "width": 1136
+    },
+    {
+      "type": "Mention",
+      "href": "https://photos.example/user/sam/actor/926fcd47-ef93-4f99-8da0-b257872b3e93",
+      "sensitive": false
+    }
+  ],
+  "to": "as:Public"
+}

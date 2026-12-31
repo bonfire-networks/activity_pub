@@ -1,0 +1,210 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/activitystreams",
+    "https://w3id.org/fep/7bad"
+  ],
+  "id": "did:plc:gGWOzraHNVkqSdVIk78jU",
+  "type": "Join",
+  "altitude": 52.6991,
+  "attachment": [
+    {
+      "type": "Article",
+      "id": "https://photos.example/user/nova/note/2aae2a1b-0265-4cf6-9d51-450540e7c517",
+      "name": "harvest",
+      "content": "The collective votes on new plots every equinox."
+    },
+    {
+      "type": "Article",
+      "id": "did:key:zWkQmkdjJ79niMxK6mBAPj"
+    },
+    {
+      "type": "Article",
+      "id": "https://objectstorage.example/objects/13c89528-f31a-4e2a-9af3-4e956bb646e3",
+      "content": "Compost turning day falls on the first Saturday of May."
+    }
+  ],
+  "attributedTo": [
+    {
+      "type": "Group",
+      "id": "https://relay.example/actor/4464",
+      "name": "Quinn Okonkwo"
+    },
+    {
+      "type": "Service",
+      "id": "https://microblog.example/user/xu/actor/b711fbd9-dff9-4392-b42a-e066f870b526",
+      "name": "Ana Mbeki",
+      "preferredUsername": "kai",
+      "inbox": "https://gateway.example/user/ana/inbox"
+    },
+    {
+      "type": "Application",
+      "id": "https://social.example/actor/sSv51fMpMoC5SoeoQhUga",
+      "name": "Xu Balogun"
+    },
+    {
+      "type": "Person",
+      "id": "https://microblog.example/user/quinn/actor/8701",
+      "name": "Sam Dlamini",
+      "preferredUsername": "quinn",
+      "inbox": "https://aggregator.example/user/dev/inbox"
+    }
+  ],
+  "bcc": [
+    "https://relay.example/user/dev/actor/1957",
+    "https://calendar.example/user/dev/actor/2eb59347-36ad-47e7-b91a-58ef009d6cba"
+  ],
+  "bto": {
+    "type": "Organization",
+    "id": "https://objectstorage.example/user/sam/actor/b786a5a3-b5f6-45c7-82f9-4607df91dfcd",
+    "name": "Mika Dlamini",
+    "preferredUsername": "nova",
+    "inbox": "https://microblog.example/user/quinn/inbox"
+  },
+  "cc": [
+    "https://aggregator.example/actor/0XYUPUYGcwZFaMZjRriK_",
+    {
+      "type": "Service",
+      "id": "https://objectstorage.example/actor/fWmTz33xONjT1TwAW91NK",
+      "name": "Sam Okonkwo"
+    },
+    {
+      "type": "Link",
+      "href": "https://calendar.example/actor/3K5xtHbVX76fBIg92JhBk",
+      "mediaType": "audio/mpeg"
+    }
+  ],
+  "context": [
+    "https://calendar.example/join/01GFXPHHAHET453DYQVJ8SZ80K",
+    {
+      "type": "Document",
+      "id": "https://objectstorage.example/objects/45091560-844a-4482-95be-c0b235d1b448",
+      "name": "polytunnel",
+      "content": "The collective votes on new plots every equinox."
+    },
+    {
+      "type": "Link",
+      "href": "https://social.example/join/1of2ATfDWxb-JEpqgaVO0",
+      "mediaType": "application/ld+json",
+      "rel": "preview"
+    }
+  ],
+  "duration": "PT10H8M26S",
+  "endTime": "2026-04-13T02:50:04Z",
+  "generator": [
+    "https://social.example/objects/dc5a7823-5eeb-40d7-8e74-d10ff9659480",
+    {
+      "type": "Link",
+      "href": "https://calendar.example/join/1428",
+      "mediaType": "image/jpeg"
+    }
+  ],
+  "icon": [
+    "https://photos.example/media/BqWH_3DM9SRo9YlYL8D6u.jpg",
+    {
+      "type": "Image",
+      "url": "https://objectstorage.example/media/AbGgipRKIDEf64VUTCbgm.jpg",
+      "mediaType": "image/jpeg"
+    },
+    {
+      "type": "Link",
+      "href": "https://calendar.example/media/p6icnzgVOKW1gnIO0Cxwm.jpg"
+    }
+  ],
+  "image": {
+    "type": "Image",
+    "url": "https://objectstorage.example/media/Mz3elBI-FbxC7WWxHk1xC.jpg",
+    "mediaType": "image/png"
+  },
+  "inReplyTo": [
+    {
+      "type": "Note",
+      "id": "https://gateway.example/note/01KHKX6ZP2SCZ9KBJK96QQJSGY"
+    },
+    {
+      "type": "Note",
+      "id": "https://files.example/note/01F40XEKK9D57A3FWBVJQGW77N",
+      "content": "Seedlings harden off in the cold frame until June."
+    },
+    {
+      "type": "Page",
+      "id": "https://microblog.example/user/sam/note/7666",
+      "name": "compost"
+    }
+  ],
+  "instrument": [
+    {
+      "type": "Note",
+      "id": "tag:calendar.example,2024:note/6351",
+      "name": "gardening"
+    },
+    {
+      "type": "Link",
+      "href": "https://files.example/join/1428",
+      "mediaType": "text/plain"
+    }
+  ],
+  "mediaType": "video/mp4",
+  "nameMap": {
+    "mi": "Seedlings harden off in the cold frame until June. (mi)",
+    "de": "Seedlings harden off in the cold frame until June. (de)"
+  },
+  "object": [
+    {
+      "type": "Page",
+      "id": "https://chat.example/note/4874",
+      "name": "seedlings"
+    },
+    {
+      "type": "Article",
+      "id": "tag:objectstorage.example,2024:note/386"
+    },
+    {
+      "type": "Article",
+      "id": "urn:uuid:a59002d4-5f71-455c-a647-bb81b3dac782",
+      "content": "Seedlings harden off in the cold frame until June."
+    },
+    {
+      "type": "Document",
+      "id": "did:plc:CCaW90sORKJriWG6NYybX",
+      "name": "polytunnel"
+    }
+  ],
+  "origin": {
+    "type": "Note",
+    "id": "urn:uuid:fd6f9f88-08fe-4907-a22e-c5e52f4c3439",
+    "content": "Compost turning day falls on the first Saturday of May."
+  },
+  "published": "2019-01-16T13:31:52Z",
+  "replies": {
+    "type": "Collection",
+    "id": "urn:uuid:db5235c0-78f8-4472-a92d-635cf17b8948"
+  },
+  "result": {
+    "type": "Note",
+    "id": "https://files.example/user/dev/note/67e2706c-2745-4b4d-b6db-8a6c76d8c884",
+    "content": "Rainwater barrels line the north fence by the tool shed."
+  },
+  "source": {
+    "content": "Rainwater barrels line the north fence by the tool shed.",
+    "mediaType": "text/bbcode"
+  },
+  "startTime": "2025-12-22T15:57:19Z",
+  "summary": "The collective votes on new plots every equinox.",
+  "tag": {
+    "type": "Link",
+    "href": "https://microblog.example/user/nova/hashtag/1428",
+    "mediaType": "image/png"
+  },
+  "target": [
+    "https://gateway.example/join/gyzOpWAAwVHy0c8_eHWZ7",
+    {
+      "type": "Article",
+      "id": "did:web:relay.example:users:kai",
+      "content": "The collective votes on new plots every equinox."
+    }
+  ],
+  "to": "as:Public",
+  "updated": "2025-02-10T10:59:08Z",
+  "url": "did:web:relay.example:users:kai",
+  "undoActivity": "https://social.example/undo/huyhhN3qbGbA-sBPO_s36"
+}

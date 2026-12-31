@@ -1,0 +1,144 @@
+{
+  "@context": "https://www.w3.org/ns/activitystreams",
+  "id": "https://chat.example/question/cU9JJGZ-Kp-ZxFaGR_SjS",
+  "type": [
+    "Question",
+    "IntransitiveActivity"
+  ],
+  "altitude": -74.6757,
+  "attributedTo": [
+    "https://calendar.example/actor/01JPRR319YWQVJMB8RP2M1N58F",
+    {
+      "type": "Link",
+      "href": "tag:chat.example,2025:actor/1336",
+      "mediaType": "text/html",
+      "rel": "preview"
+    }
+  ],
+  "audience": [
+    {
+      "type": "Group",
+      "id": "did:web:photos.example:users:dev",
+      "name": "Dev Balogun",
+      "preferredUsername": "mika",
+      "inbox": "https://objectstorage.example/user/sam/inbox"
+    },
+    {
+      "type": "Group",
+      "id": "did:web:chat.example:users:dev",
+      "name": "Dev Okonkwo"
+    },
+    {
+      "type": "Service",
+      "id": "tag:social.example,2025:actor/1495",
+      "name": "Kai Okonkwo"
+    }
+  ],
+  "bcc": {
+    "type": "Group",
+    "id": "https://calendar.example/user/quinn/actor/5559",
+    "name": "Ana Okonkwo",
+    "preferredUsername": "mika",
+    "inbox": "https://gateway.example/user/dev/inbox"
+  },
+  "bto": [
+    "https://calendar.example/objects/b1733053-8661-4272-84f1-355f02a00f44",
+    {
+      "type": "Service",
+      "id": "https://social.example/user/xu/actor/395b5a3b-b101-45ea-b84f-e56899f41d8b",
+      "name": "Xu Dlamini",
+      "preferredUsername": "nova"
+    }
+  ],
+  "cc": [
+    {
+      "type": "Link",
+      "href": "urn:uuid:dbcded4e-9132-427e-9f74-717eb97f05b3",
+      "mediaType": "video/mp4",
+      "rel": "alternate"
+    },
+    {
+      "type": "Link",
+      "href": "https://files.example/actor/daFHqK5AMI4jkosRJpkb7",
+      "mediaType": "text/plain"
+    }
+  ],
+  "content": "The collective votes on new plots every equinox.",
+  "context": [
+    "https://microblog.example/question/IrzHsnXoG3mxZVq2EGNT3",
+    {
+      "type": "Link",
+      "href": "https://files.example/question/39",
+      "mediaType": "video/mp4"
+    }
+  ],
+  "duration": "PT8H10M27S",
+  "generator": [
+    "https://relay.example/user/rio/question/8865f6c4-7982-4045-824a-f4252b63a570",
+    {
+      "type": "Page",
+      "id": "https://gateway.example/note/5854"
+    }
+  ],
+  "icon": [
+    {
+      "type": "Image",
+      "url": "https://calendar.example/media/i6nKVNIiDqR2B3fggHmCw.jpg",
+      "mediaType": "image/png"
+    },
+    {
+      "type": "Link",
+      "href": "https://chat.example/media/cS0H05qtsn0IIwmtmzPjC.jpg"
+    }
+  ],
+  "inReplyTo": {
+    "type": "Link",
+    "href": "https://social.example/user/quinn/question/6cd21f3e-c447-4780-bbbc-06ffb1258ffd",
+    "mediaType": "audio/mpeg",
+    "rel": "alternate"
+  },
+  "location": {
+    "type": "Place",
+    "name": "Lin's allotment",
+    "latitude": -10.9197,
+    "longitude": 39.8811
+  },
+  "mediaType": "application/ld+json",
+  "name": "<p>A rooftop garden feeds the office through the winter.</p>",
+  "preview": [
+    "https://calendar.example/user/rio/question/f84be29a-73ea-48ef-add0-9170ed46d183",
+    {
+      "type": "Note",
+      "id": "https://calendar.example/note/wdbHrHFbZ2FI9cQB9M25o",
+      "content": "The collective votes on new plots every equinox."
+    },
+    {
+      "type": "Link",
+      "href": "https://social.example/user/rio/question/5dde25dd-3adf-4f03-85ee-9b15f0cbec83",
+      "mediaType": "image/jpeg",
+      "rel": "canonical"
+    }
+  ],
+  "replies": {
+    "type": "Collection",
+    "id": "urn:uuid:bc19f5d0-02d6-4d8b-8cc0-cae8b00d2fd3"
+  },
+  "result": [
+    "https://relay.example/question/01MK5QG0R4CXQM890A1H38DHAF",
+    {
+      "type": "Article",
+      "id": "https://objectstorage.example/note/01NVBSM89D56YW3XDHNCQPNJMB",
+      "name": "polytunnel"
+    }
+  ],
+  "startTime": "2025-02-01T11:33:27Z",
+  "target": [
+    "urn:uuid:87e9c4b6-1557-4dc2-a088-3152bf44e91b",
+    {
+      "type": "Article",
+      "id": "https://files.example/note/9288",
+      "content": "A rooftop garden feeds the office through the winter."
+    }
+  ],
+  "updated": "2019-09-12T19:35:54Z"
+}

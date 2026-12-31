@@ -841,12 +841,13 @@ defmodule ActivityPub.Federator.Transformer do
     attachments
     |> debug()
     |> Enum.map(fn data ->
+      # AS2 allows an attachment to be only its address
+      data = if is_binary(data), do: %{"url" => data}, else: data
+
+      first_url = data["url"] |> List.wrap() |> List.first()
+
       url =
-        cond do
-          is_list(data["url"]) -> List.first(data["url"])
-          is_map(data["url"]) -> data["url"]
-          true -> nil
-        end
+        if(is_map(first_url), do: first_url)
         |> debug()
 
       media_type =
@@ -868,8 +869,10 @@ defmodule ActivityPub.Federator.Transformer do
       href =
         cond do
           is_map(url) && is_binary(url["href"]) -> url["href"]
-          is_binary(data["url"]) -> data["url"]
+          is_binary(first_url) -> first_url
           is_binary(data["href"]) -> data["href"]
+          # an attached object (eg. an article) may say only what it is, by its id
+          is_binary(data["id"]) -> data["id"]
           true -> nil
         end
         |> debug()
@@ -903,7 +906,8 @@ defmodule ActivityPub.Federator.Transformer do
     |> Map.put(object, "attachment", ...)
   end
 
-  def fix_attachments(%{"attachment" => attachment} = object) when is_map(attachment) do
+  def fix_attachments(%{"attachment" => attachment} = object)
+      when is_map(attachment) or is_binary(attachment) do
     object
     |> Map.put("attachment", [attachment])
     |> fix_attachments()
@@ -943,8 +947,8 @@ defmodule ActivityPub.Federator.Transformer do
     emoji =
       tags
       |> Enum.filter(fn data ->
-        is_map(data) and data["type"] == "Emoji" and is_map(data["icon"]) and
-          plain_http_url?(data["icon"]["url"])
+        is_map(data) and data["type"] == "Emoji" and is_binary(data["name"]) and
+          is_map(data["icon"]) and plain_http_url?(data["icon"]["url"])
       end)
       |> Enum.reduce(%{}, fn data, mapping ->
         name = String.trim(data["name"], ":")
@@ -956,11 +960,9 @@ defmodule ActivityPub.Federator.Transformer do
   end
 
   def fix_emoji(%{"tag" => %{"type" => "Emoji"} = tag} = object) do
-    name = String.trim(tag["name"], ":")
-
     emoji =
-      if is_map(tag["icon"]) and plain_http_url?(tag["icon"]["url"]),
-        do: %{name => tag["icon"]["url"]},
+      if is_binary(tag["name"]) and is_map(tag["icon"]) and plain_http_url?(tag["icon"]["url"]),
+        do: %{String.trim(tag["name"], ":") => tag["icon"]["url"]},
         else: %{}
 
     Map.put(object, "emoji", emoji)
@@ -1365,16 +1367,73 @@ defmodule ActivityPub.Federator.Transformer do
   """
   def handle_incoming(data, opts \\ [])
 
+  # An activity with several types is handled as the first we support, as the adapter does when it looks for a module: most clauses below match one type, so a list would skip them and what they check.
+  # TODO: the other types are dropped here, so neither the stored activity nor the adapter has them: keep the full list and pass it to the adapter. `type` itself can't simply stay a list: the queries for an existing like, follow or block compare it with one string, as do the adapter's modules
+  # TODO: count a supported type wherever it is in the list: `is_in/2` sees only the first three
+  def handle_incoming(%{"type" => [_ | _] = types} = data, opts)
+      when is_in(types, :supported_activity_types) do
+    type = Enum.find(types, &Config.type_in?(&1, :supported_activity_types))
+
+    data |> Map.put("type", type) |> handle_incoming(opts)
+  end
+
+  # AS2 allows several actors, or a `Link` to one. The rest of this handles an activity as one actor's: its signer when listed, else the one the signature checks before this went by (`Object.actor_id_from_data/1`), never another, or someone could be verified as themself and handled as somebody else.
+  def handle_incoming(%{"type" => _, "actor" => actor} = data, opts)
+      when is_list(actor) or (is_map(actor) and :erlang.map_get("type", actor) == "Link") do
+    signer = opts[:signed_by]
+    listed = actor |> List.wrap() |> Enum.map(&Object.get_ap_id/1)
+
+    actor_id =
+      if is_binary(signer) and signer in listed,
+        do: signer,
+        else: Object.actor_id_from_data(data)
+
+    if is_binary(actor_id),
+      do: data |> Map.put("actor", actor_id) |> handle_incoming(opts),
+      else: error(actor, "Could not identify any of the activity's actors")
+  end
+
   # A BATCHED announce or similar, whose `object` is a list of activities (PieFed sends batched announce to receivers it believes can cope). Each element is a complete activity with its own attribution, so the batch is the single case in a loop.
   # The failure this replaces was silent: a list otherwise falls through to the bare-id clause, which does the wrong thing with a whole batch rather than erroring.
   def handle_incoming(
-        %{"type" => type, "object" => [_ | _] = inner_activities, "actor" => _actor} = data,
+        %{"type" => type, "object" => [_ | _] = inner_activities} = data,
         opts
       )
-      when type in ["Create", "Like", "Announce", "Lock", "Delete"] do
+      when type in [
+             "Create",
+             "Like",
+             "Announce",
+             "Lock",
+             "Delete",
+             "Follow",
+             "Block",
+             "Invite",
+             "Offer",
+             "Join",
+             "Leave",
+             "Read",
+             "Move",
+             "Undo"
+           ] do
     info(fn -> length(inner_activities) end, "Handle incoming batched announce of activities")
     handle_each_object(data, inner_activities, opts)
   end
+
+  def handle_incoming(%{"type" => type} = data, _opts)
+      when type in ["Follow", "Block", "Invite", "Offer", "Move"] and
+             not is_map_key(data, "object"),
+      do: error(type, "An activity that needs an object came without one")
+
+  def handle_incoming(%{"type" => "Move"} = data, _opts) when not is_map_key(data, "target"),
+    do: error(data["object"], "A Move came without the target to move to")
+
+  # the clauses of these look the actor up by id
+  def handle_incoming(
+        %{"type" => type, "object" => %{"type" => "Link", "href" => href}} = data,
+        opts
+      )
+      when type in ["Follow", "Block"] and is_binary(href),
+      do: data |> Map.put("object", href) |> handle_incoming(opts)
 
   # A document that came with no id is given one before anything handles it, so that every path stores it under the same one. One from elsewhere gets an id derived from what its sender owns (its `url`, else its actor plus a hash of the document), never one on our host, which would make it look like ours (FEP-fe34: an id belongs to its actor's origin); being derived from the content, a redelivery finds the same id and is stored once. An embedded object with no id is named after its activity the same way, except the activity an Accept or Reject answers.
   def handle_incoming(%{"type" => _} = data, opts) when not is_map_key(data, "id"),
@@ -1403,7 +1462,8 @@ defmodule ActivityPub.Federator.Transformer do
 
   # Flag objects are placed ahead of the ID check because Mastodon 2.8 and earlier send them with nil ID.
   def handle_incoming(%{"type" => "Flag", "object" => objects, "actor" => actor} = data, opts) do
-    with objects = List.wrap(objects),
+    with objects =
+           objects |> List.wrap() |> Enum.map(&Object.get_ap_id/1) |> Enum.reject(&is_nil/1),
          context <- data["context"],
          # the threadiverse puts a report's reason in `summary` (verified against Lemmy's own `report_page` asset) where Mastodon-family senders use `content`, so keep both rather than picking: a report reaching a moderator missing half its reason is worse than one that repeats itself
          content <-
@@ -1491,7 +1551,11 @@ defmodule ActivityPub.Federator.Transformer do
       case authentication do
         # the `Create` is stored with the object's id only: the object is not ours to store from this delivery, so the adapter gets an id and fetches it from its origin (stored only if the origin serves it)
         {:reference_only, object_id} ->
-          handle_incoming_create(Map.put(data, "object", object_id), object_id, actor, opts)
+          # a `Create` we made ourselves says nothing its sender said, so only the object is fetched and stored: kept with an id, it would take the id of the `Create` made for the fetched object, which would then not be stored
+          if virtual_create?(data),
+            do: object_normalize_and_maybe_fetch(object_id, opts),
+            else:
+              handle_incoming_create(Map.put(data, "object", object_id), object_id, actor, opts)
 
         {object_authenticated, object_signed_by} ->
           # for the row of the object and for the adapter, which is handed the stored object inside the `Create`
@@ -1574,10 +1638,14 @@ defmodule ActivityPub.Federator.Transformer do
   defp keep_create_signer(%{} = create, opts) do
     signed_this? =
       opts[:signed_by] == Object.actor_id_from_data(create) and
-        not String.ends_with?(to_string(create["id"]), "#virtual_create_activity")
+        not virtual_create?(create)
 
     if signed_this?, do: opts, else: Keyword.delete(opts, :signed_by)
   end
+
+  # one we made to hold a standalone object (see the clause of `handle_incoming/2` that wraps those)
+  defp virtual_create?(create),
+    do: String.ends_with?(to_string(create["id"]), "#virtual_create_activity")
 
   # FEP-fe34: an object's id has to be on the origin of its owner, or whoever's origin it is on could put words in the owner's mouth, whatever signed the delivery. Only an object embedded in a DELIVERY (one we fetched went through `Containment` when it was fetched), and only one that names its owner: one that names none is for the rules about objects with no author.
   # An object naming several owners has no one owner to compare with, so its id has to be on the origin of the activity's actor instead, as for an `Update` of an object we do not hold (`update_of_unheld_object/2`): otherwise a sender naming themself and someone else could take an id on that someone's host. PeerTube's video, owned by a person and their channel on one host, passes.
@@ -2102,11 +2170,11 @@ defmodule ActivityPub.Federator.Transformer do
   # Lemmy and its family DUAL-EMIT: the same content arrives twice, once as `Announce{Create{…}}` and once as a compat `Announce{<object>}`, with different activity ids and nothing in common but the actor and the announced object (observed live, 2026-09-04), so the id-based dedup that catches a redelivered activity cannot catch the pair. Without this, the second copy survives until `Boosts.maybe_boost/3`, by which point we have ingested the inner activity, written a second `Announce` row and run two boundary checks.
   # Answered from the host's CURRENT state, so an announce that was undone does not suppress a genuine repeat. Not holding the object locally means there is nothing to have boosted and nothing to skip, so the copy proceeds, which is what makes this safe when the first copy failed to ingest.
   # Where the host allows reboosts, it says a repeat is not a duplicate, so the pair is also caught by time: a second announce of the same object by the same actor stored within `duplicate_announce_window` is the remote's copy, not a reboost.
-  defp duplicate_announce?(data, object_ap_id) when is_binary(object_ap_id) do
+  defp duplicate_announce?(data, object_ap_id, opts) when is_binary(object_ap_id) do
     actor = Object.actor_from_data(data)
 
     if Adapter.activity_exists?("Announce", actor, object_ap_id) == true or
-         announced_within_window?(actor, object_ap_id) do
+         announced_within_window?(actor, object_ap_id, data, opts) do
       info(object_ap_id, "already announced by this actor, discarding the duplicate relay")
       true
     else
@@ -2114,21 +2182,23 @@ defmodule ActivityPub.Federator.Transformer do
     end
   end
 
-  defp duplicate_announce?(_data, _object_ap_id), do: false
+  defp duplicate_announce?(_data, _object_ap_id, _opts), do: false
 
   # `updated_at`: when we stored it (`inserted_at` is when it happened, see `ActivityPub.Utils.published_at/2`)
-  defp announced_within_window?(actor, object_ap_id) when is_binary(actor) do
+  defp announced_within_window?(actor, object_ap_id, data, opts) when is_binary(actor) do
     case Object.get_existing_announce(actor, %{data: %{"id" => object_ap_id}}) do
-      %Object{updated_at: %NaiveDateTime{} = stored_at} ->
-        NaiveDateTime.diff(NaiveDateTime.utc_now(), stored_at, :millisecond) <
-          ActivityPub.Config.get(:duplicate_announce_window, to_timeout(minute: 1))
+      %Object{updated_at: %NaiveDateTime{} = stored_at} = stored ->
+        # this same announce, which the adapter failed to handle, is no duplicate of itself
+        not Object.retry_of?(stored, data, opts) and
+          NaiveDateTime.diff(NaiveDateTime.utc_now(), stored_at, :millisecond) <
+            ActivityPub.Config.get(:duplicate_announce_window, to_timeout(minute: 1))
 
       _ ->
         false
     end
   end
 
-  defp announced_within_window?(_actor, _object_ap_id), do: false
+  defp announced_within_window?(_actor, _object_ap_id, _data, _opts), do: false
 
   # FEP-1b12: a group relays by announcing the ACTIVITY (`Announce{Create{Page}}`) rather than the object, so without unwrapping, the embedded `Create` falls through to the boost clause below and is mistaken for the post. Verified against real captures: Lemmy, PieFed and NodeBB all send this shape exclusively.
   def handle_incoming(
@@ -2203,7 +2273,11 @@ defmodule ActivityPub.Federator.Transformer do
   defp handle_relayed_activity(outer_activity, inner_activity, relays_a_post?, opts) do
     with false <-
            relays_a_post? and
-             duplicate_announce?(outer_activity, Object.get_ap_id(inner_activity["object"])),
+             duplicate_announce?(
+               outer_activity,
+               Object.get_ap_id(inner_activity["object"]),
+               opts
+             ),
          {:already_deleted, false} <- {:already_deleted, deletes_a_tombstone?(inner_activity)},
          {:ok, inner_activity, mark} <-
            verify_relayed_activity(
@@ -2569,7 +2643,7 @@ defmodule ActivityPub.Federator.Transformer do
     info("Handle incoming boost")
 
     # before `object_normalize_and_maybe_fetch/2`, which may go to the network
-    with false <- duplicate_announce?(data, Object.get_ap_id(object_id)),
+    with false <- duplicate_announce?(data, Object.get_ap_id(object_id), opts),
          actor <- Object.actor_from_data(data),
          {:ok, actor} <- Actor.get_cached_or_fetch(ap_id: actor),
          {:ok, object} <- object_normalize_and_maybe_fetch(object_id, opts),
@@ -3108,6 +3182,11 @@ defmodule ActivityPub.Federator.Transformer do
     # end
   end
 
+  def handle_incoming(%{"type" => type, "object" => [_ | _] = objects} = data, opts) do
+    info(type, "Handle each object of a seemingly unknown activity type")
+    handle_each_object(data, objects, opts)
+  end
+
   def handle_incoming(%{"type" => type, "object" => _} = data, opts) do
     info(type, "Save a seemingly unknown activity type")
     maybe_handle_other_activity(data, opts)
@@ -3254,7 +3333,7 @@ defmodule ActivityPub.Federator.Transformer do
     |> Enum.map(fn object ->
       data
       |> Map.put("object", object)
-      |> Map.put("id", per_object_activity_id(data["id"], object))
+      |> put_per_object_id(object)
       |> handle_incoming(opts)
     end)
     |> Enum.split_with(&match?({:ok, _}, &1))
@@ -3271,14 +3350,18 @@ defmodule ActivityPub.Federator.Transformer do
     end
   end
 
-  defp per_object_activity_id(id, object) when is_binary(id) do
+  defp put_per_object_id(%{"id" => id} = data, object) when is_binary(id) do
     case Object.get_ap_id(object) do
-      object_id when is_binary(object_id) -> "#{id}##{URI.encode_www_form(object_id)}"
-      _ -> id
+      object_id when is_binary(object_id) ->
+        Map.put(data, "id", "#{id}##{URI.encode_www_form(object_id)}")
+
+      _ ->
+        data
     end
   end
 
-  defp per_object_activity_id(id, _object), do: id
+  # a batch with no id: each element is then given one derived from it (`with_derived_id/2`)
+  defp put_per_object_id(data, _object), do: data
 
   # A copy of the object came with the activity (a like or boost of a post we do not hold): one whose own proof or LD signature, by its author, holds is as good as the post fetched from its origin, so it is stored from the copy (marked as vouched for by that signature, kept as it arrived) and nothing is fetched. Any other copy is not trusted, and the object is found or fetched by its id.
   # The object an incoming `Undo` of a `Like` or `Announce` is about. The lib only needs its id (`unlike/2`, `unannounce/2`), and the adapter, which holds the like or boost, finds the object by that id when it applies the `Undo` (for Bonfire through its `Peered` canonical URI). So when the object has no row here and its origin does not serve it (`ActivityPub.Pruner` deleted the row, and the origin is gone), the `Undo` carries on with the id alone instead of being dropped.
